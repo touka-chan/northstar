@@ -1,0 +1,90 @@
+/**
+ * Thin client for the Northstar API (apps/api).
+ *
+ * The UI works in two modes:
+ *  - API session: a token is stored and the profile comes from /auth/me.
+ *  - Demo mode: no API running, so the local RBAC/scope constants are used.
+ */
+
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+export const TOKEN_KEY = "northstar-token";
+
+export interface ApiBranch {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface ApiUser {
+  id: string;
+  email: string;
+  name: string;
+  roles: string[];
+  permissions: string[];
+  branches: ApiBranch[];
+  companyWide: boolean;
+}
+
+export interface LoginResponse {
+  accessToken: string;
+  tokenType: string;
+  expiresAt: string;
+  user: ApiUser;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: { method?: string; body?: unknown; token?: string } = {}
+): Promise<T> {
+  const response = await fetch(API_URL + path, {
+    method: options.method ?? "GET",
+    headers: {
+      ...(options.body ? { "content-type": "application/json" } : {}),
+      ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`;
+    try {
+      const payload = (await response.json()) as { message?: string | string[] };
+      if (Array.isArray(payload.message)) message = payload.message.join(", ");
+      else if (payload.message) message = payload.message;
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(response.status, message);
+  }
+
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+export function readToken(): string | null {
+  try {
+    return window.localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function writeToken(token: string | null): void {
+  try {
+    if (token) window.localStorage.setItem(TOKEN_KEY, token);
+    else window.localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}

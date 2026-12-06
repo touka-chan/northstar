@@ -1,0 +1,178 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { can as canDo, PERSONAS, type Permission, type Persona, type Role } from "@/lib/access";
+import { ApiError, apiFetch, readToken, writeToken, type ApiUser, type LoginResponse } from "@/lib/api";
+
+export type ApiStatus = "checking" | "online" | "offline";
+
+export interface SignInResult {
+  ok: boolean;
+  /** True when the API could not be reached (network failure). */
+  offline?: boolean;
+  error?: string;
+}
+
+interface SessionValue {
+  role: Role;
+  persona: Persona;
+  setRole: (role: Role) => void;
+  can: (permission: Permission) => boolean;
+  /** The signed-in API profile, or null in demo mode. */
+  apiUser: ApiUser | null;
+  apiStatus: ApiStatus;
+  signIn: (email: string, password: string) => Promise<SignInResult>;
+  signOut: () => Promise<void>;
+}
+
+const SessionContext = createContext<SessionValue | null>(null);
+const ROLE_KEY = "northstar-role";
+
+const initialsOf = (name: string): string =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join("");
+
+function roleFromApi(user: ApiUser): Role {
+  const match = user.roles.find((entry) => entry in PERSONAS);
+  return (match as Role | undefined) ?? "Purchasing Officer";
+}
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [role, setRoleState] = useState<Role>("Purchasing Officer");
+  const [apiUser, setApiUser] = useState<ApiUser | null>(null);
+  const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
+
+  // Demo mode only: remember the last local role.
+  useEffect(() => {
+    if (readToken()) return;
+    try {
+      const saved = window.localStorage.getItem(ROLE_KEY) as Role | null;
+      if (saved && saved in PERSONAS) setRoleState(saved);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
+  // Resume an API session when a token is stored.
+  useEffect(() => {
+    const token = readToken();
+    if (!token) {
+      setApiStatus("online");
+      return;
+    }
+    let cancelled = false;
+    apiFetch<ApiUser>("/auth/me", { token })
+      .then((user) => {
+        if (cancelled) return;
+        setApiUser(user);
+        setRoleState(roleFromApi(user));
+        setApiStatus("online");
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        if (error instanceof ApiError && error.status === 401) {
+          writeToken(null);
+          setApiStatus("online");
+        } else {
+          setApiStatus("offline");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const setRole = useCallback((next: Role) => {
+    setRoleState(next);
+    try {
+      window.localStorage.setItem(ROLE_KEY, next);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
+  const signIn = useCallback(async (email: string, password: string): Promise<SignInResult> => {
+    try {
+      const result = await apiFetch<LoginResponse>("/auth/login", {
+        method: "POST",
+        body: { email, password },
+      });
+      writeToken(result.accessToken);
+      setApiUser(result.user);
+      setRoleState(roleFromApi(result.user));
+      setApiStatus("online");
+      return { ok: true };
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setApiStatus("online");
+        return { ok: false, error: error.message };
+      }
+      setApiStatus("offline");
+      return { ok: false, offline: true };
+    }
+  }, []);
+
+  const signOut = useCallback(async () => {
+    const token = readToken();
+    if (token) {
+      try {
+        await apiFetch("/auth/logout", { method: "POST", token });
+      } catch {
+        /* best effort: clear locally anyway */
+      }
+    }
+    writeToken(null);
+    try {
+      window.localStorage.removeItem(ROLE_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+    setApiUser(null);
+    setRoleState("Purchasing Officer");
+  }, []);
+
+  const can = useCallback(
+    (permission: Permission) =>
+      apiUser ? apiUser.permissions.includes(permission) : canDo(role, permission),
+    [apiUser, role]
+  );
+
+  const persona = useMemo<Persona>(() => {
+    if (apiUser) {
+      const apiRole = roleFromApi(apiUser);
+      return {
+        role: apiRole,
+        name: apiUser.name,
+        initials: initialsOf(apiUser.name),
+        title: apiRole,
+        email: apiUser.email,
+      };
+    }
+    return PERSONAS[role];
+  }, [apiUser, role]);
+
+  const value = useMemo<SessionValue>(
+    () => ({ role, persona, setRole, can, apiUser, apiStatus, signIn, signOut }),
+    [role, persona, setRole, can, apiUser, apiStatus, signIn, signOut]
+  );
+
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+export function useSession(): SessionValue {
+  const context = useContext(SessionContext);
+  if (!context) throw new Error("useSession must be used inside SessionProvider");
+  return context;
+}

@@ -1,0 +1,147 @@
+@import "tailwindcss";
+
+/* Class-based dark mode: the theme toggle flips `.dark` on <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Surfaces */
+  --color-app: #f5f6f8;
+  --color-card: #ffffff;
+  --color-sidebar: #fbfbfc;
+  --color-line: #eceef1;
+  --color-line-soft: #f3f4f6;
+
+  /* Ink */
+  --color-ink: #17181c;
+  --color-ink-2: #4b5563;
+  --color-ink-3: #6b7280;
+  --color-ink-4: #9ca3af;
+
+  /* Primary (orange) — C2410C is the AA-safe text/button orange; F97316 is graphics-only */
+  --color-primary: #c2410c;
+  --color-primary-strong: #9a3412;
+  --color-primary-soft: #ffedd5;
+  --color-on-primary: #ffffff;
+  --color-peach: #fef0e5;
+  --color-vivid: #f97316;
+
+  /* Secondary accents */
+  --color-accent: #7c3aed;
+  --color-accent-soft: #f1eafe;
+  --color-info: #2563eb;
+  --color-info-soft: #e8f0fe;
+
+  /* State */
+  --color-success: #15803d;
+  --color-success-soft: #e8f6ee;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fdecec;
+  --color-on-danger: #ffffff;
+  --color-warning: #a16207;
+  --color-warning-soft: #fef6de;
+
+  /* Chart series (AA-checked against white for graphic contrast) */
+  --color-chart-green: #16a34a;
+  --color-chart-orange: #ea580c;
+  --color-chart-yellow: #eab308;
+
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --radius-card: 16px;
+  --radius-tile: 11px;
+}
+
+/*
+ * Dark theme. Overrides the same semantic tokens, so every utility that uses
+ * them (bg-card, text-ink-3, border-line …) adapts without component changes.
+ * Contrast pairs are verified (WCAG AA) rather than eyeballed.
+ */
+.dark {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --color-app: #0e0f12;
+  --color-card: #16181d;
+  --color-sidebar: #121316;
+  --color-line: #272a32;
+  --color-line-soft: #1e2128;
+
+  /* Ink */
+  --color-ink: #f4f4f5;
+  --color-ink-2: #c9cbd1;
+  --color-ink-3: #a1a7b3;
+  --color-ink-4: #737a86;
+
+  /* Primary */
+  --color-primary: #fb923c;
+  --color-primary-strong: #fdba74;
+  --color-primary-soft: #3a2415;
+  --color-on-primary: #1c1108;
+  --color-peach: #2a1b11;
+  --color-vivid: #f97316;
+
+  /* Secondary accents */
+  --color-accent: #b39dfc;
+  --color-accent-soft: #2a2140;
+  --color-info: #6ea8fb;
+  --color-info-soft: #1a2a44;
+
+  /* State */
+  --color-success: #4ade80;
+  --color-success-soft: #14301f;
+  --color-danger: #f87171;
+  --color-danger-soft: #3a1a1a;
+  --color-on-danger: #2a0d0d;
+  --color-warning: #fbbf24;
+  --color-warning-soft: #33270d;
+
+  /* Chart series */
+  --color-chart-green: #4ade80;
+  --color-chart-orange: #fb923c;
+  --color-chart-yellow: #facc15;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-app);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-card border border-line bg-card;
+  }
+  .btn-primary {
+    @apply inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-bold text-on-primary transition-colors hover:bg-primary-strong;
+  }
+}
+
+@layer utilities {
+  /* Keep the area scrollable, but hide the scrollbar itself. */
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

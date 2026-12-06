@@ -1,0 +1,198 @@
+// Northstar ERP API schema (SRS §9.2 core entities, M2 Foundation scope).
+// PostgreSQL + Prisma. Money is Decimal; timestamps are UTC and displayed in
+// Asia/Manila by the UI.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Company {
+  id           String   @id @default(cuid())
+  legalName    String
+  displayName  String
+  baseCurrency String   @default("PHP")
+  timezone     String   @default("Asia/Manila")
+  status       String   @default("Active")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  branches  Branch[]
+  users     User[]
+  roles     Role[]
+  employees Employee[]
+}
+
+model Branch {
+  id        String   @id @default(cuid())
+  companyId String
+  code      String
+  name      String
+  address   String?
+  status    String   @default("Active")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company    Company            @relation(fields: [companyId], references: [id])
+  warehouses Warehouse[]
+  employees  Employee[]
+  access     UserBranchAccess[]
+  auditLogs  AuditLog[]
+
+  @@unique([companyId, code])
+}
+
+model Warehouse {
+  id        String   @id @default(cuid())
+  branchId  String
+  code      String   @unique
+  name      String
+  address   String?
+  status    String   @default("Active")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id])
+}
+
+model User {
+  id           String    @id @default(cuid())
+  companyId    String
+  email        String    @unique
+  passwordHash String
+  status       String    @default("Active")
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  company       Company              @relation(fields: [companyId], references: [id])
+  roles         UserRole[]
+  branchAccess  UserBranchAccess[]
+  employee      Employee?
+  sessions      Session[]
+  resetTokens   PasswordResetToken[]
+  auditEvents   AuditLog[]           @relation("AuditActor")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  company     Company          @relation(fields: [companyId], references: [id])
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@unique([companyId, name])
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  description String?
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  userId String
+  roleId String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model UserBranchAccess {
+  userId      String
+  branchId    String
+  warehouseId String?
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+}
+
+model Employee {
+  id         String   @id @default(cuid())
+  companyId  String
+  userId     String?  @unique
+  branchId   String
+  employeeNo String
+  firstName  String
+  lastName   String
+  department String?
+  position   String?
+  status     String   @default("Active")
+  hireDate   DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company Company  @relation(fields: [companyId], references: [id])
+  user    User?    @relation(fields: [userId], references: [id])
+  branch  Branch   @relation(fields: [branchId], references: [id])
+
+  @@unique([companyId, employeeNo])
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  ip        String?
+  userAgent String?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  branchId   String?
+  action     String
+  entityType String
+  entityId   String?
+  outcome    String   @default("Success")
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor  User?   @relation("AuditActor", fields: [actorId], references: [id])
+  branch Branch? @relation(fields: [branchId], references: [id])
+
+  @@index([createdAt])
+  @@index([actorId])
+  @@index([branchId])
+}

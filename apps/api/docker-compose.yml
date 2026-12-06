@@ -1,0 +1,23 @@
+# Local development stack: PostgreSQL for the Northstar API.
+# The web console (apps/web) runs on the host with `npm run dev`.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: northstar-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: northstar
+      POSTGRES_PASSWORD: northstar
+      POSTGRES_DB: northstar
+    ports:
+      - "5432:5432"
+    volumes:
+      - northstar-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U northstar -d northstar"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  northstar-pgdata:

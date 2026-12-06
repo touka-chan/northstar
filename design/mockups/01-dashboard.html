@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northstar ERP — Overview</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root{
+  --bg:#F5F6F8; --card:#FFFFFF; --sidebar:#FBFBFC;
+  --line:#ECEEF1; --line-soft:#F3F4F6;
+  --text:#17181C; --text-2:#4B5563; --text-3:#6B7280; --text-4:#9CA3AF;
+  --primary:#C2410C; --primary-h:#9A3412; --vivid:#F97316; --primary-soft:#FFEDD5;
+  --purple:#7C3AED; --purple-soft:#F1EAFE;
+  --blue:#2563EB; --blue-soft:#E8F0FE;
+  --green:#15803D; --green-soft:#E8F6EE;
+  --red:#B91C1C; --red-soft:#FDECEC;
+  --amber:#A16207; --amber-soft:#FEF6DE;
+  --radius:16px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--text);font:500 13px/1.5 "Plus Jakarta Sans",-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+a{color:var(--primary);text-decoration:none}
+a:hover{text-decoration:underline}
+svg{display:block}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+.app{display:flex;min-height:100vh;min-height:100dvh}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+
+/* ============ Sidebar ============ */
+.sidebar{width:240px;flex:none;background:var(--sidebar);border-right:1px solid var(--line);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;height:100dvh;z-index:30;transition:width .2s ease}
+.side-top{display:flex;align-items:center;gap:10px;padding:18px 16px 14px}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--vivid);display:grid;place-items:center;flex:none}
+.logo-name{font:800 16px/1.2 inherit;letter-spacing:-.01em}
+.collapse{margin-left:auto;width:28px;height:28px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;color:var(--text-3);background:#fff;flex:none;transition:background-color .15s ease,transform .2s ease}
+.collapse:hover{background:var(--line-soft)}
+.rail .collapse{transform:rotate(180deg)}
+.ctx{margin:2px 14px 8px;padding:9px 10px;border:1px solid var(--line);border-radius:12px;display:flex;align-items:center;gap:9px;background:#fff;width:calc(100% - 28px)}
+.ctx-tile{width:30px;height:30px;border-radius:9px;background:var(--line-soft);display:grid;place-items:center;color:var(--text-2);flex:none}
+.ctx-name{font:700 12.5px/1.3;color:var(--text)}
+.ctx-sub{font:500 10.5px/1.3;color:var(--text-3)}
+.ctx-chev{margin-left:auto;color:var(--text-4);flex:none}
+.nav{flex:1;overflow-y:auto;padding:4px 12px 12px}
+.n-item{display:flex;align-items:center;gap:10px;width:100%;height:38px;padding:0 10px;border-radius:10px;font:600 13px/1;color:var(--text-2);text-align:left;transition:background-color .15s ease,color .15s ease}
+.n-item:hover{background:var(--line-soft);color:var(--text)}
+.n-item[aria-current="page"]{background:var(--line-soft);color:var(--text)}
+.n-ic{width:18px;height:18px;color:var(--text-4);flex:none}
+.n-item[aria-current="page"] .n-ic,.n-item:hover .n-ic{color:var(--primary)}
+.n-text{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n-badge{min-width:20px;height:20px;border-radius:6px;background:var(--line-soft);color:var(--text-2);font:700 11px/1;display:grid;place-items:center;padding:0 6px}
+.n-group-h{display:flex;align-items:center;gap:8px;width:100%;height:36px;padding:0 10px;border-radius:10px;font:600 12.5px/1;color:var(--text-3)}
+.n-group-h:hover{background:var(--line-soft);color:var(--text)}
+.n-group-h .plus{margin-left:auto;color:var(--text-4)}
+.n-subs{padding:1px 0 3px}
+.n-sub{display:flex;align-items:center;gap:9px;width:100%;height:34px;padding:0 10px 0 14px;border-radius:10px;font:500 12.5px/1;color:var(--text-2);text-align:left}
+.n-sub:hover{background:var(--line-soft);color:var(--text)}
+.n-sub .n-ic{width:16px;height:16px}
+.side-bottom{border-top:1px solid var(--line);padding:10px 12px 14px}
+.user-card{margin-top:8px;padding:9px 10px;border:1px solid var(--line);border-radius:12px;display:flex;align-items:center;gap:10px;background:#fff;width:100%;text-align:left}
+.u-av{width:34px;height:34px;border-radius:50%;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;font:800 12px/1;flex:none}
+.u-name{font:700 12.5px/1.3;color:var(--text)}
+.u-role{font:500 10.5px/1.3;color:var(--text-3)}
+.u-chev{margin-left:auto;color:var(--text-4)}
+.scrim{position:fixed;inset:0;background:rgba(23,24,28,.4);z-index:20;opacity:0;pointer-events:none;transition:opacity .2s ease}
+
+/* Rail mode */
+.rail .sidebar{width:78px}
+.rail .logo-name,.rail .n-text,.rail .n-badge,.rail .ctx-txt,.rail .u-txt,.rail .u-chev,.rail .n-group-h,.rail .n-subs,.rail .side-bottom .n-text{display:none}
+.rail .side-top{flex-direction:column;gap:8px;padding:16px 8px 10px}
+.rail .ctx{justify-content:center;padding:9px 6px}
+.rail .n-item,.rail .n-sub{justify-content:center;padding:0}
+.rail .user-card{justify-content:center;padding:9px 6px}
+
+/* ============ Content ============ */
+.content{flex:1;min-width:0;width:100%;max-width:1400px;margin:0 auto;padding:24px 26px 34px}
+.page-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap}
+.head-left{display:flex;align-items:center;gap:12px;min-width:0}
+.menu-btn{display:none;width:40px;height:40px;border:1px solid var(--line);border-radius:12px;background:#fff;place-items:center;color:var(--text-2);flex:none}
+h1{font:800 26px/1.2;letter-spacing:-.02em}
+.updated{margin-top:5px;font:500 12.5px/1.4;color:var(--text-3)}
+.head-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ibtn{width:40px;height:40px;border:1px solid var(--line);border-radius:12px;background:#fff;display:grid;place-items:center;color:var(--text-2);transition:background-color .15s ease}
+.ibtn:hover{background:#F9FAFB}
+.date-chip{height:40px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:#fff;display:flex;align-items:center;gap:8px;font:700 13px/1;color:var(--text)}
+.date-chip .ic{color:var(--text-3)}
+.date-chip .chev{color:var(--text-4)}
+.btn-primary{height:40px;padding:0 16px;border-radius:12px;background:var(--primary);color:#fff;font:700 13px/1;display:inline-flex;align-items:center;gap:8px;transition:background-color .15s ease}
+.btn-primary:hover{background:var(--primary-h)}
+.btn-sm{height:28px;padding:0 11px;border-radius:8px;font:700 12px/1;display:inline-flex;align-items:center;gap:5px}
+.btn-sm.primary{background:var(--primary);color:#fff}
+.btn-sm.primary:hover{background:var(--primary-h)}
+.btn-sm.outline{border:1px solid var(--line);color:var(--text-2);background:#fff}
+.btn-sm.outline:hover{background:var(--line-soft)}
+
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px;min-width:0}
+.span2{grid-column:span 2}
+
+/* KPI cards */
+.kpi{display:flex;flex-direction:column;gap:16px}
+.kpi-top{display:flex;align-items:center;gap:10px}
+.kpi-ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none}
+.t-orange{background:var(--primary-soft);color:var(--primary)}
+.t-purple{background:var(--purple-soft);color:var(--purple)}
+.t-blue{background:var(--blue-soft);color:var(--blue)}
+.t-green{background:var(--green-soft);color:var(--green)}
+.kpi-title{font:700 14.5px/1.3;color:var(--text);flex:1}
+.kpi-link{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--text-4);flex:none}
+.kpi-link:hover{background:var(--line-soft);color:var(--text)}
+.kpi-bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.kpi-num{font:800 30px/1;letter-spacing:-.02em}
+.kpi-delta{margin-top:9px;display:flex;align-items:center;gap:6px;font:700 12px/1;flex-wrap:wrap}
+.kpi-delta .vs{color:var(--text-3);font-weight:500}
+.d-up{color:var(--green)}
+.d-down{color:var(--red)}
+.spark{display:flex;gap:4px}
+.scol{display:flex;flex-direction:column;gap:3px;justify-content:flex-end}
+.sdot{width:4px;height:4px;border-radius:50%;background:#E9ECF1}
+.sdot.on{background:currentColor}
+.c-orange{color:var(--vivid)}
+.c-purple{color:#8B5CF6}
+.c-blue{color:#3B82F6}
+
+/* Dot chart card */
+.card-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.card-title{font:800 16px/1.3;letter-spacing:-.01em}
+.card-top-right{display:flex;align-items:center;gap:8px}
+.pill-peach{height:30px;padding:0 12px;border-radius:999px;background:#FEF0E5;color:var(--primary);font:600 12px/1;display:inline-flex;align-items:center;gap:5px}
+.pill-peach b{font-weight:800}
+.sel{height:30px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font:700 12.5px/1;display:inline-flex;align-items:center;gap:6px;color:var(--text)}
+.sel:hover{background:var(--line-soft)}
+.mini-ibtn{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--text-3)}
+.mini-ibtn:hover{background:var(--line-soft)}
+.num-row{display:flex;align-items:flex-end;gap:12px;margin-top:16px;flex-wrap:wrap}
+.big{font:800 34px/1;letter-spacing:-.02em}
+.num-delta{display:flex;align-items:center;gap:6px;font:700 12px/1;padding-bottom:4px}
+.legend{display:flex;gap:16px;margin-top:14px;font:600 12px/1;color:var(--text-2);flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.ldot{width:8px;height:8px;border-radius:50%}
+.chart-wrap{position:relative;margin-top:10px}
+.chart-wrap svg{width:100%;height:auto;display:block}
+.marker-callout{position:absolute;top:-4px;left:22%;transform:translateX(-10%);background:var(--line-soft);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font:700 12px/1;color:var(--text);white-space:nowrap;display:flex;align-items:center;gap:6px}
+.xlabels{position:relative;height:18px;margin-top:6px;font:600 12px/1;color:var(--text-4)}
+.xlabels span{position:absolute;top:0}
+.xlabels .now{color:var(--text);font-weight:800}
+
+/* Top products */
+.prod{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line-soft)}
+.prod:last-of-type{border-bottom:0}
+.p-th{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font:800 11px/1;flex:none}
+.p-mid{flex:1;min-width:0}
+.p-name{font:700 13px/1.3;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-sku{font:500 11px/1.3;color:var(--text-3);margin-top:2px}
+.p-right{text-align:right;flex:none}
+.p-rev{font:800 13px/1.3;color:var(--text)}
+.p-units{font:500 11px/1.3;color:var(--text-3);margin-top:2px}
+.stats{display:flex;margin-top:14px;border-top:1px solid var(--line-soft);padding-top:14px}
+.stat{flex:1;min-width:0;padding:0 12px;border-left:1px solid var(--line-soft)}
+.stat:first-child{border-left:0;padding-left:0}
+.stat b{display:block;font:800 16px/1.2;letter-spacing:-.01em}
+.stat span{display:block;margin-top:3px;font:500 11px/1.3;color:var(--text-3)}
+
+/* Table card */
+.table-card{padding:0;overflow:hidden}
+.tc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;flex-wrap:wrap}
+.tc-right{display:flex;align-items:center;gap:8px}
+.t-search{position:relative}
+.t-search input{height:36px;width:190px;border:1px solid var(--line);border-radius:10px;background:#F9FAFB;padding:0 10px 0 32px;font:600 12.5px/1;color:var(--text)}
+.t-search input::placeholder{color:var(--text-4);font-weight:500}
+.t-search .ic{position:absolute;left:10px;top:10px;color:var(--text-4)}
+.kebab{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--text-3)}
+.kebab:hover{background:var(--line-soft)}
+.table-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:700px}
+thead th{font:700 11.5px/1.3;color:var(--text-3);text-align:left;padding:10px 14px;border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);background:#FCFCFD;white-space:nowrap}
+thead th .si{display:inline-block;vertical-align:-2px;margin-left:4px;color:var(--text-4)}
+tbody td{padding:12px 14px;border-bottom:1px solid var(--line-soft);font:600 13px/1.4;white-space:nowrap;vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#FCFCFD}
+th.num,td.num{text-align:right}
+.cell-p{display:flex;align-items:center;gap:9px}
+.mini-av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:800 10.5px/1;flex:none}
+.g-gray{background:var(--line-soft);color:var(--text-2)}
+.g-orange{background:var(--primary-soft);color:var(--primary)}
+.g-purple{background:var(--purple-soft);color:var(--purple)}
+.g-blue{background:var(--blue-soft);color:var(--blue)}
+.g-green{background:var(--green-soft);color:var(--green)}
+.wh-tile{width:26px;height:26px;border-radius:8px;background:var(--line-soft);display:grid;place-items:center;color:var(--text-3);flex:none}
+.wh-code{font:700 12.5px/1}
+.doc{font:700 12.5px/1;color:var(--text)}
+.doc:hover{color:var(--primary)}
+td.amount{font-weight:800}
+.pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;font:700 12px/1;white-space:nowrap}
+.pill .pdot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill-orange{background:#FEF0E5;color:var(--primary)}
+.pill-blue{background:var(--blue-soft);color:var(--blue)}
+.pill-amber{background:var(--amber-soft);color:var(--amber)}
+.pill-green{background:var(--green-soft);color:var(--green)}
+.pill-gray{background:var(--line-soft);color:var(--text-2)}
+.pill-red{background:var(--red-soft);color:var(--red)}
+
+/* Approvals */
+.appr{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line-soft)}
+.appr:first-of-type{padding-top:2px}
+.appr:last-of-type{border-bottom:0}
+.a-mid{flex:1;min-width:0}
+.a-doc{font:800 12.5px/1.3}
+.a-desc{font:500 11.5px/1.4;color:var(--text-3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a-amt{font:800 12.5px/1.3;white-space:nowrap}
+.a-actions{display:flex;gap:6px;margin-top:8px}
+.view-all{display:inline-flex;align-items:center;gap:5px;margin-top:12px;font:700 12.5px/1;color:var(--primary)}
+.foot-note{margin-top:22px;text-align:center;font:500 11px/1.5;color:var(--text-4)}
+
+/* ============ Responsive ============ */
+@media (max-width:1100px){
+  .sidebar{width:208px}
+}
+@media (max-width:1000px){
+  .grid{grid-template-columns:1fr}
+  .span2{grid-column:auto}
+}
+@media (max-width:640px){
+  .content{padding:16px 14px 26px}
+  h1{font-size:22px}
+  .menu-btn{display:grid}
+  .sidebar{position:fixed;left:0;top:0;width:264px;transform:translateX(-105%);transition:transform .22s ease;box-shadow:0 8px 24px rgba(23,24,28,.10)}
+  body.drawer .sidebar{transform:none}
+  body.drawer .scrim{opacity:1;pointer-events:auto}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ==================== SIDEBAR ==================== -->
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+    <div class="side-top">
+      <span class="logo" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
+      </span>
+      <span class="logo-name">Northstar</span>
+      <button class="collapse" id="collapseBtn" aria-label="Collapse sidebar">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M11 18l-6-6 6-6"/></svg>
+      </button>
+    </div>
+
+    <button class="ctx" aria-label="Change branch and warehouse. Current: Manila Main Warehouse, MNL-MAIN">
+      <span class="ctx-tile" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h16"/><path d="M6 21V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v16"/><path d="M10 8h1M13 8h1M10 12h1M13 12h1M10 16h1M13 16h1"/></svg>
+      </span>
+      <span class="ctx-txt">
+        <span class="ctx-name" style="display:block">Manila · MNL-MAIN</span>
+        <span class="ctx-sub" style="display:block">Branch / Warehouse</span>
+      </span>
+      <span class="ctx-chev" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4"/><path d="M8 15l4 4 4-4"/></svg>
+      </span>
+    </button>
+
+    <nav class="nav" aria-label="Modules">
+      <button class="n-item" aria-current="page" aria-label="Overview">
+        <svg class="n-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9h-9z"/></svg>
+        <span class="n-text">Overview</span>
+      </button>
+      <button class="n-item" aria-label="Inventory">
+        <svg class="n-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>
+        <span class="n-text">Inventory</span>
+      </button>
+      <button class="n-item" aria-label="Stock counts">
+        <svg class="n-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5"/><path d="M9 11l2 2 4-4"/></svg>
+        <span class="n-text">Stock Counts</span>
+      </button>
+      <button class="n-item" aria-label="Transfers">
+        <svg class="n-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13"/><path d="M14 4l4 4-4 4"/><path d="M20 16H7"/><path d="M10 12l-4 4 4 4"/></svg>
+        <span class="n-text">Transfers</span>
+      </button>
+
+      <div style="height:8px"></div>
+      <button class="n-group-h" aria-label="Procurement group, expanded">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+        <span class="n-text">Procurement</span>
+        <svg class="plus" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <div class="n-subs">
+        <button class="n-sub" aria-label="Purchase orders, 4 open">
+          <svg class="n-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>
+          <span class="n-text">Purchase Orders</span>
+          <span class="n-badge">4</span>
+        </button>
+        <button class="n-sub" aria-label="Goods receipts, 2 pending">
+          <svg class="n-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>
+          <span class="n-text">Goods Receipts</span>
+          <span class="n-badge">2</span>
+        </button>
+      </div>
+
+      <button class="n-group-h" aria-label="Sales group, collapsed">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        <span class="n-text">Sales</span>
+        <svg class="plus" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button class="n-group-h" aria-label="Finance group, collapsed">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        <span class="n-text">Finance</span>
+        <svg class="plus" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button class="n-group-h" aria-label="Master data group, collapsed">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        <span class="n-text">Master Data</span>
+        <svg class="plus" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+
+      <div style="height:8px"></div>
+      <button class="n-item" aria-label="Audit log">
+        <svg class="n-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>
+        <span class="n-text">Audit Log</span>
+      </button>
+    </nav>
+
+    <div class="side-bottom">
+      <button class="n-item" aria-label="Settings">
+        <svg class="n-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.09a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg>
+        <span class="n-text">Settings</span>
+      </button>
+      <button class="n-item" aria-label="Log out">
+        <svg class="n-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+        <span class="n-text">Log Out</span>
+      </button>
+      <button class="user-card" aria-label="Account: Ana Alvarez, Purchasing Officer">
+        <span class="u-av" aria-hidden="true">AA</span>
+        <span class="u-txt">
+          <span class="u-name" style="display:block">Ana Alvarez</span>
+          <span class="u-role" style="display:block">Purchasing Officer</span>
+        </span>
+        <span class="u-chev" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4"/><path d="M8 15l4 4 4-4"/></svg>
+        </span>
+      </button>
+    </div>
+  </aside>
+  <div class="scrim" aria-hidden="true"></div>
+
+  <!-- ==================== CONTENT ==================== -->
+  <div class="main">
+    <div class="content">
+
+      <div class="page-head">
+        <div class="head-left">
+          <button class="menu-btn" id="menuBtn" aria-label="Open navigation" aria-expanded="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <div>
+            <h1>Welcome back, Ana</h1>
+            <p class="updated">Last updated 30 sec ago</p>
+          </div>
+        </div>
+        <div class="head-actions">
+          <button class="ibtn" aria-label="Filter dashboard">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
+          </button>
+          <button class="date-chip" aria-label="Change date range. Current: December 1 to 6, 2026">
+            <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>
+            Dec 1 – 6, 2026
+            <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <button class="btn-primary">
+            New Purchase Order
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid">
+
+        <!-- KPI: Sales today -->
+        <section class="card kpi" aria-label="Sales today">
+          <div class="kpi-top">
+            <span class="kpi-ic t-orange" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>
+            </span>
+            <h2 class="kpi-title">Sales — Today</h2>
+            <a class="kpi-link" href="#" aria-label="Open sales report">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>
+            </a>
+          </div>
+          <div class="kpi-bottom">
+            <div>
+              <div class="kpi-num">₱184,320</div>
+              <div class="kpi-delta"><span class="d-up">▲ +12.4%</span><span class="vs">vs yesterday</span></div>
+            </div>
+            <div class="spark c-orange" data-spark="[2,3,2,4,3,4,5]" role="img" aria-label="7-day trend, rising"></div>
+          </div>
+        </section>
+
+        <!-- KPI: Open POs -->
+        <section class="card kpi" aria-label="Open purchase orders">
+          <div class="kpi-top">
+            <span class="kpi-ic t-purple" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+            </span>
+            <h2 class="kpi-title">Open Purchase Orders</h2>
+            <a class="kpi-link" href="#" aria-label="Open purchase order list">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>
+            </a>
+          </div>
+          <div class="kpi-bottom">
+            <div>
+              <div class="kpi-num">23</div>
+              <div class="kpi-delta"><span class="d-up">▼ −3</span><span class="vs">vs yesterday</span></div>
+            </div>
+            <div class="spark c-purple" data-spark="[3,3,4,4,4,5,4]" role="img" aria-label="7-day trend, easing down"></div>
+          </div>
+        </section>
+
+        <!-- KPI: Low stock -->
+        <section class="card kpi" aria-label="Low stock items">
+          <div class="kpi-top">
+            <span class="kpi-ic t-blue" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>
+            </span>
+            <h2 class="kpi-title">Low Stock Items</h2>
+            <a class="kpi-link" href="#" aria-label="Open reorder list">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>
+            </a>
+          </div>
+          <div class="kpi-bottom">
+            <div>
+              <div class="kpi-num">9</div>
+              <div class="kpi-delta"><span class="d-down">▲ +2</span><span class="vs">vs yesterday</span></div>
+            </div>
+            <div class="spark c-blue" data-spark="[2,2,3,3,4,4,5]" role="img" aria-label="7-day trend, rising risk"></div>
+          </div>
+        </section>
+
+        <!-- MTD dot chart -->
+        <section class="card span2" aria-labelledby="mtd-h">
+          <div class="card-top">
+            <h2 class="card-title" id="mtd-h">Sales — Month to Date</h2>
+            <div class="card-top-right">
+              <span class="pill-peach">Target Achieved <b>24%</b></span>
+              <button class="sel">Day
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <button class="mini-ibtn" aria-label="Filter chart">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="num-row">
+            <span class="big">₱958,450</span>
+            <span class="num-delta d-up">▲ +8.2% <span style="color:var(--text-3);font-weight:600">vs same period last month</span></span>
+          </div>
+          <div class="legend">
+            <span><i class="ldot" style="background:#16A34A"></i>Above Target</span>
+            <span><i class="ldot" style="background:var(--vivid)"></i>On Track</span>
+            <span><i class="ldot" style="background:#EAB308"></i>Below Target</span>
+          </div>
+          <div class="chart-wrap">
+            <div class="marker-callout">Today · ₱184,320</div>
+            <svg id="mtd" viewBox="0 0 404 152" role="img" aria-label="Dot chart of daily sales for December against the 150,000 peso daily target. Six days recorded; today is above target."></svg>
+            <div class="xlabels">
+              <span style="left:0">Dec 1</span>
+              <span class="now" style="left:19.4%;transform:translateX(-50%)">Dec 6</span>
+              <span style="left:47%;transform:translateX(-50%)">Dec 15</span>
+              <span style="right:0">Dec 31</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Top products -->
+        <section class="card" aria-labelledby="top-h">
+          <div class="card-top">
+            <h2 class="card-title" id="top-h">Top Products — 7 Days</h2>
+            <a class="kpi-link" href="#" aria-label="Open product report">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>
+            </a>
+          </div>
+          <div style="margin-top:8px">
+            <div class="prod">
+              <span class="p-th t-orange" aria-hidden="true">WM</span>
+              <span class="p-mid"><span class="p-name" style="display:block">Wireless Mouse</span><span class="p-sku" style="display:block">LOG-M185</span></span>
+              <span class="p-right"><span class="p-rev" style="display:block">₱142,860</span><span class="p-units" style="display:block">482 units</span></span>
+            </div>
+            <div class="prod">
+              <span class="p-th t-purple" aria-hidden="true">HC</span>
+              <span class="p-mid"><span class="p-name" style="display:block">HDMI Cable 2m</span><span class="p-sku" style="display:block">CB-HDMI-2M</span></span>
+              <span class="p-right"><span class="p-rev" style="display:block">₱118,420</span><span class="p-units" style="display:block">396 units</span></span>
+            </div>
+            <div class="prod">
+              <span class="p-th t-blue" aria-hidden="true">KB</span>
+              <span class="p-mid"><span class="p-name" style="display:block">USB Keyboard</span><span class="p-sku" style="display:block">KB-USB-001</span></span>
+              <span class="p-right"><span class="p-rev" style="display:block">₱96,240</span><span class="p-units" style="display:block">244 units</span></span>
+            </div>
+            <div class="prod">
+              <span class="p-th t-green" aria-hidden="true">LS</span>
+              <span class="p-mid"><span class="p-name" style="display:block">Laptop Stand</span><span class="p-sku" style="display:block">STAND-AL-01</span></span>
+              <span class="p-right"><span class="p-rev" style="display:block">₱64,120</span><span class="p-units" style="display:block">118 units</span></span>
+            </div>
+          </div>
+          <div class="stats">
+            <div class="stat"><b>₱421.6K</b><span>Revenue</span></div>
+            <div class="stat"><b>1,240</b><span>Units sold</span></div>
+            <div class="stat"><b>3.1%</b><span>Return rate</span></div>
+          </div>
+        </section>
+
+        <!-- Recent POs -->
+        <section class="card table-card span2" aria-labelledby="po-h">
+          <div class="tc-head">
+            <h2 class="card-title" id="po-h">Recent Purchase Orders</h2>
+            <div class="tc-right">
+              <div class="t-search">
+                <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <input type="search" placeholder="Search orders" aria-label="Search purchase orders">
+              </div>
+              <button class="kebab" aria-label="More actions">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <caption class="sr-only">Recent purchase orders with supplier, destination, received quantity, amount, status and expected date</caption>
+              <thead>
+                <tr>
+                  <th scope="col">PO No.<span class="si" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4"/><path d="M8 15l4 4 4-4"/></svg></span></th>
+                  <th scope="col">Supplier<span class="si" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4"/><path d="M8 15l4 4 4-4"/></svg></span></th>
+                  <th scope="col">Destination<span class="si" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4"/><path d="M8 15l4 4 4-4"/></svg></span></th>
+                  <th scope="col">Received<span class="si" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4"/><path d="M8 15l4 4 4-4"/></svg></span></th>
+                  <th scope="col" class="num">Amount<span class="si" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4"/><path d="M8 15l4 4 4-4"/></svg></span></th>
+                  <th scope="col">Status<span class="si" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4"/><path d="M8 15l4 4 4-4"/></svg></span></th>
+                  <th scope="col" class="num">Expected<span class="si" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4"/><path d="M8 15l4 4 4-4"/></svg></span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><a class="doc" href="#">PO-2026-0187</a></td>
+                  <td><span class="cell-p"><span class="mini-av g-orange" aria-hidden="true">AT</span>Apex Computer Trading</span></td>
+                  <td><span class="cell-p"><span class="wh-tile" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-5 9 5v11H3z"/><path d="M9 20v-6h6v6"/></svg></span><span class="wh-code">MNL-MAIN</span></span></td>
+                  <td>0/80</td>
+                  <td class="num amount">₱412,860.00</td>
+                  <td><span class="pill pill-orange"><span class="pdot" aria-hidden="true"></span>Submitted</span></td>
+                  <td class="num">Dec 09</td>
+                </tr>
+                <tr>
+                  <td><a class="doc" href="#">PO-2026-0182</a></td>
+                  <td><span class="cell-p"><span class="mini-av g-purple" aria-hidden="true">MC</span>Manila Cable Supply</span></td>
+                  <td><span class="cell-p"><span class="wh-tile" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-5 9 5v11H3z"/><path d="M9 20v-6h6v6"/></svg></span><span class="wh-code">MNL-MAIN</span></span></td>
+                  <td>0/120</td>
+                  <td class="num amount">₱258,400.00</td>
+                  <td><span class="pill pill-blue"><span class="pdot" aria-hidden="true"></span>Approved</span></td>
+                  <td class="num">Dec 08</td>
+                </tr>
+                <tr>
+                  <td><a class="doc" href="#">PO-2026-0176</a></td>
+                  <td><span class="cell-p"><span class="mini-av g-blue" aria-hidden="true">NO</span>Northport Office Depot</span></td>
+                  <td><span class="cell-p"><span class="wh-tile" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-5 9 5v11H3z"/><path d="M9 20v-6h6v6"/></svg></span><span class="wh-code">QC-MAIN</span></span></td>
+                  <td>60/100</td>
+                  <td class="num amount">₱187,250.00</td>
+                  <td><span class="pill pill-amber"><span class="pdot" aria-hidden="true"></span>Partially Received</span></td>
+                  <td class="num">Dec 05</td>
+                </tr>
+                <tr>
+                  <td><a class="doc" href="#">PO-2026-0171</a></td>
+                  <td><span class="cell-p"><span class="mini-av g-green" aria-hidden="true">CH</span>Cavitex Hardware</span></td>
+                  <td><span class="cell-p"><span class="wh-tile" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-5 9 5v11H3z"/><path d="M9 20v-6h6v6"/></svg></span><span class="wh-code">CV-MAIN</span></span></td>
+                  <td>40/40</td>
+                  <td class="num amount">₱96,300.00</td>
+                  <td><span class="pill pill-green"><span class="pdot" aria-hidden="true"></span>Received</span></td>
+                  <td class="num">Dec 04</td>
+                </tr>
+                <tr>
+                  <td><a class="doc" href="#">PO-2026-0169</a></td>
+                  <td><span class="cell-p"><span class="mini-av g-gray" aria-hidden="true">BL</span>Bluewave Logistics</span></td>
+                  <td><span class="cell-p"><span class="wh-tile" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-5 9 5v11H3z"/><path d="M9 20v-6h6v6"/></svg></span><span class="wh-code">MNL-MAIN</span></span></td>
+                  <td>0/50</td>
+                  <td class="num amount">₱74,900.00</td>
+                  <td><span class="pill pill-gray"><span class="pdot" aria-hidden="true"></span>Draft</span></td>
+                  <td class="num">Dec 12</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Pending approvals -->
+        <section class="card" aria-labelledby="appr-h">
+          <div class="card-top">
+            <h2 class="card-title" id="appr-h">Pending Approvals</h2>
+            <a class="kpi-link" href="#" aria-label="View all approvals">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>
+            </a>
+          </div>
+          <div style="margin-top:6px">
+            <div class="appr">
+              <span class="mini-av g-orange" aria-hidden="true">MS</span>
+              <span class="a-mid">
+                <span class="a-doc" style="display:block">PO-2026-0187</span>
+                <span class="a-desc" style="display:block">Apex Computer Trading · MNL-MAIN</span>
+                <span class="a-actions">
+                  <button class="btn-sm primary">Approve</button>
+                  <button class="btn-sm outline">Review</button>
+                </span>
+              </span>
+              <span class="a-amt">₱412,860</span>
+            </div>
+            <div class="appr">
+              <span class="mini-av g-blue" aria-hidden="true">JR</span>
+              <span class="a-mid">
+                <span class="a-doc" style="display:block">TRF-2026-0063</span>
+                <span class="a-desc" style="display:block">120 units → QC-MAIN · J. Reyes</span>
+                <span class="a-actions">
+                  <button class="btn-sm primary">Approve</button>
+                  <button class="btn-sm outline">Review</button>
+                </span>
+              </span>
+              <span class="a-amt">120 units</span>
+            </div>
+            <div class="appr">
+              <span class="mini-av g-green" aria-hidden="true">LC</span>
+              <span class="a-mid">
+                <span class="a-doc" style="display:block">EXP-2026-0311</span>
+                <span class="a-desc" style="display:block">Fuel &amp; freight · Cavite · L. Cruz</span>
+                <span class="a-actions">
+                  <button class="btn-sm primary">Approve</button>
+                  <button class="btn-sm outline">Review</button>
+                </span>
+              </span>
+              <span class="a-amt">₱18,400</span>
+            </div>
+          </div>
+          <a class="view-all" href="#">View all 7
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+          </a>
+        </section>
+
+      </div>
+
+      <p class="foot-note">Northstar ERP · design preview · all figures are synthetic sample data · Asia/Manila</p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  /* ---- dot sparklines ---- */
+  document.querySelectorAll('[data-spark]').forEach(function(s){
+    var vals=JSON.parse(s.getAttribute('data-spark')),rows=5;
+    vals.forEach(function(v){
+      var col=document.createElement('span');col.className='scol';
+      for(var r=0;r<rows;r++){
+        var d=document.createElement('i');
+        d.className='sdot'+((rows-r)<=v?' on':'');
+        col.appendChild(d);
+      }
+      s.appendChild(col);
+    });
+  });
+
+  /* ---- MTD dot chart ---- */
+  var svg=document.getElementById('mtd');
+  if(svg){
+    var NS='http://www.w3.org/2000/svg';
+    var vals=[164,132,158,171,149,184],target=150,band=5,rows=12,rowVal=16,px=13,py=12,r=3.1;
+    for(var i=0;i<31;i++){
+      var v=i<vals.length?vals[i]:null;
+      var h=v?Math.min(rows,Math.round(v/rowVal)):0;
+      for(var j=0;j<rows;j++){
+        var on=v&&(j<h);
+        var c;
+        if(on){c=v>=target+band?'#16A34A':(v>=target-band?'#F97316':'#EAB308');}
+        else{c='#E9ECF1';}
+        var el=document.createElementNS(NS,'circle');
+        el.setAttribute('cx',i*px+7);el.setAttribute('cy',141-j*py);el.setAttribute('r',r);
+        el.setAttribute('fill',c);
+        svg.appendChild(el);
+      }
+    }
+    var mx=6*px+px/2;
+    var ln=document.createElementNS(NS,'line');
+    ln.setAttribute('x1',mx);ln.setAttribute('y1',14);ln.setAttribute('x2',mx);ln.setAttribute('y2',147);
+    ln.setAttribute('stroke','#17181C');ln.setAttribute('stroke-width','1.5');
+    svg.appendChild(ln);
+    var dt=document.createElementNS(NS,'circle');
+    dt.setAttribute('cx',mx);dt.setAttribute('cy',12);dt.setAttribute('r',3);dt.setAttribute('fill','#17181C');
+    svg.appendChild(dt);
+  }
+
+  /* ---- sidebar collapse (rail) ---- */
+  var app=document.getElementById('app');
+  document.getElementById('collapseBtn').addEventListener('click',function(){
+    app.classList.toggle('rail');
+  });
+
+  /* ---- mobile drawer ---- */
+  var btn=document.getElementById('menuBtn');
+  function open(){document.body.classList.add('drawer');btn.setAttribute('aria-expanded','true');}
+  function close(){document.body.classList.remove('drawer');btn.setAttribute('aria-expanded','false');}
+  btn.addEventListener('click',function(){
+    document.body.classList.contains('drawer')?close():open();
+  });
+  document.querySelector('.scrim').addEventListener('click',close);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
+})();
+</script>
+</body>
+</html>
