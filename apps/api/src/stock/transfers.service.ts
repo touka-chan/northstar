@@ -269,8 +269,20 @@ export class TransfersService {
     if (dto.lines.every((line) => line.quantity === 0)) throw new BadRequestException("Nothing to receive");
 
     const result = await this.prisma.$transaction(async (tx) => {
-      for (const line of [...dto.lines].filter((entry) => entry.quantity > 0).sort((a, b) => itemById.get(a.transferItemId)!.productId.localeCompare(itemById.get(b.transferItemId)!.productId))) {
-        const item = itemById.get(line.transferItemId)!;
+      // Serialize receipts for this transfer and re-validate on fresh data.
+      await tx.$queryRaw`SELECT id FROM "Transfer" WHERE id = ${transfer.id} FOR UPDATE`;
+      const freshItems = await tx.transferItem.findMany({ where: { transferId: transfer.id } });
+      const freshById = new Map(freshItems.map((entry) => [entry.id, entry]));
+      for (const line of dto.lines) {
+        const item = freshById.get(line.transferItemId);
+        if (!item) throw new BadRequestException(`Line ${line.transferItemId} does not belong to this transfer`);
+        if (line.quantity > item.quantityDispatched - item.quantityReceived) {
+          throw new BadRequestException("Received exceeds the dispatched quantity");
+        }
+      }
+
+      for (const line of [...dto.lines].filter((entry) => entry.quantity > 0).sort((a, b) => freshById.get(a.transferItemId)!.productId.localeCompare(freshById.get(b.transferItemId)!.productId))) {
+        const item = freshById.get(line.transferItemId)!;
         const locked = await tx.$queryRaw<{ id: string; on_hand: number; in_transit: number }[]>`
           SELECT id, "onHand" AS on_hand, "inTransit" AS in_transit FROM "InventoryBalance"
           WHERE "productId" = ${item.productId} AND "warehouseId" = ${transfer.toWarehouseId}
