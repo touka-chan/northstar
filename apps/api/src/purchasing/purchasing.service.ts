@@ -337,6 +337,10 @@ export class PurchasingService {
     });
     if (!po) throw new NotFoundException("Purchase order not found");
     this.scope.assertBranch(actor, po.branchId);
+    const warehouse = await this.prisma.warehouse.findFirst({ where: { id: po.warehouseId }, include: { branch: true } });
+    if (!warehouse) throw new NotFoundException("Warehouse not found");
+    assertActive(warehouse, "Warehouse");
+    assertActive(warehouse.branch, "Branch");
 
     // Idempotency first: a retry of a successful receipt returns the result,
     // even when the order is now fully received.

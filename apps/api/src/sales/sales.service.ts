@@ -236,6 +236,10 @@ export class SalesService {
     });
     if (!so) throw new NotFoundException("Sales order not found");
     this.scope.assertBranch(actor, so.branchId);
+    const warehouse = await this.prisma.warehouse.findFirst({ where: { id: so.warehouseId }, include: { branch: true } });
+    if (!warehouse) throw new NotFoundException("Warehouse not found");
+    assertActive(warehouse, "Warehouse");
+    assertActive(warehouse.branch, "Branch");
 
     // Idempotency first: a retry of a posted dispatch returns the original
     // result even when the order is now fulfilled.

@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
+import { assertActive } from "../common/active";
 import type { AuthUser } from "../common/auth-user";
 import { CreateTransferDto, PostingKeyDto, ReceiveTransferDto, TransferQueryDto } from "./dto/stock.dto";
 
@@ -99,15 +100,20 @@ export class TransfersService {
       throw new BadRequestException("Source and destination warehouses must differ");
     }
     const [from, to] = await Promise.all([
-      this.prisma.warehouse.findFirst({ where: { id: dto.fromWarehouseId, branch: { companyId: actor.companyId } } }),
-      this.prisma.warehouse.findFirst({ where: { id: dto.toWarehouseId, branch: { companyId: actor.companyId } } }),
+      this.prisma.warehouse.findFirst({ where: { id: dto.fromWarehouseId, branch: { companyId: actor.companyId } }, include: { branch: true } }),
+      this.prisma.warehouse.findFirst({ where: { id: dto.toWarehouseId, branch: { companyId: actor.companyId } }, include: { branch: true } }),
     ]);
     if (!from || !to) throw new BadRequestException("Warehouse not found");
     this.scope.assertBranch(actor, from.branchId);
+    assertActive(from, "Source warehouse");
+    assertActive(from.branch, "Source branch");
+    assertActive(to, "Destination warehouse");
+    assertActive(to.branch, "Destination branch");
 
     const productIds = [...new Set(dto.lines.map((line) => line.productId))];
-    const products = await this.prisma.product.count({ where: { id: { in: productIds }, companyId: actor.companyId } });
-    if (products !== productIds.length) throw new BadRequestException("One or more products are unknown");
+    const products = await this.prisma.product.findMany({ where: { id: { in: productIds }, companyId: actor.companyId } });
+    if (products.length !== productIds.length) throw new BadRequestException("One or more products are unknown");
+    for (const product of products) assertActive(product, `Product ${product.sku}`);
 
     const number = await nextNumber(this.prisma, "transfer", actor.companyId);
     const transfer = await this.prisma.transfer.create({
