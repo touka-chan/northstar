@@ -114,6 +114,31 @@ describe("Concurrent postings (e2e)", () => {
     expect(updated.paid).toBeLessThanOrEqual(updated.total);
   });
 
+  it("two different POs receiving at once both succeed with different receipt numbers", async () => {
+    const suppliers = await call("GET", "/suppliers", undefined, admin);
+    const supplierId = (suppliers.json as unknown as { id: string }[])[0].id;
+    const makePo = async () => {
+      const po = await call("POST", "/purchase-orders", {
+        supplierId,
+        warehouseId: mnl.id,
+        lines: [{ productId: product.id, quantity: 1, unitCost: 1 }],
+      }, admin);
+      expect(po.status).toBe(201);
+      await call("POST", `/purchase-orders/${po.json.id}/submit`, {}, admin);
+      await call("POST", `/purchase-orders/${po.json.id}/approve`, {}, manager);
+      return { id: po.json.id as string, itemId: (po.json.items as unknown as { id: string }[])[0].id };
+    };
+    const po1 = await makePo();
+    const po2 = await makePo();
+
+    const [a, b] = await Promise.all([
+      call("POST", `/purchase-orders/${po1.id}/receipts`, { lines: [{ poItemId: po1.itemId, received: 1, accepted: 1, rejected: 0, damaged: 0 }] }, admin),
+      call("POST", `/purchase-orders/${po2.id}/receipts`, { lines: [{ poItemId: po2.itemId, received: 1, accepted: 1, rejected: 0, damaged: 0 }] }, admin),
+    ]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    expect(a.json.number).not.toBe(b.json.number);
+  });
+
   it("stock count post: two simultaneous posts have one effect", async () => {
     const count = await call("POST", "/stock-counts", { warehouseId: mnl.id, notes: "Concurrency test" }, admin);
     expect(count.status).toBe(201);

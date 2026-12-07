@@ -4,6 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { assertActive } from "../common/active";
+import { withNumberRetry } from "../common/document-number";
 import type { AuthUser } from "../common/auth-user";
 import { CreatePurchaseOrderDto, PoQueryDto, PostReceiptDto, ReceiptQueryDto } from "./dto/purchasing.dto";
 
@@ -370,7 +371,7 @@ export class PurchasingService {
     }
 
     try {
-      const result = await this.prisma.$transaction(async (tx) => {
+      const result = await withNumberRetry(() => this.prisma.$transaction(async (tx) => {
         if (dto.idempotencyKey) {
           const existing = await tx.goodsReceipt.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
           if (existing) return { receipt: existing, duplicate: true, complete: false };
@@ -470,7 +471,7 @@ export class PurchasingService {
           data: { status: complete ? "Received" : "Partially Received" },
         });
         return { receipt, duplicate: false, complete };
-      });
+      }));
 
       if (!result.duplicate) {
         await this.audit.log({
