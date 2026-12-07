@@ -60,7 +60,7 @@ Milestones follow SRS §20 (M2-M8). Effort: S (≤1 day), M (2-4 days), L (1+ we
 | BL-021 | Costing fields and valuation | Inventory | FR-INV-017 | Must | BL-003 | L | Movements store unit/extended cost; weighted-average valuation report reconciles to balances. **Blocked by open question (costing method; weighted average proposed).** |
 | BL-022 | Reservation entity and lifecycle | Inventory | FR-INV-023 | Must | BL-008 | M | Every reservation traces to its document; released on cancel, reduced on dispatch. |
 | BL-023 | Quarantined balance | Inventory | FR-INV-002 | Must | BL-003 | S | Damaged/quarantined stock is tracked separately from available stock. |
-| BL-024 | Opening stock workflow | Inventory | FR-INV-016 | Must | BL-012, BL-013 | L | Template import, validation, approval and posting as opening movements; balances = ledger. |
+| BL-024 | Opening stock workflow | Inventory | FR-INV-016 | Must | BL-012, BL-013, BL-021 | L | Template import, validation, approval and posting as opening movements; balances = ledger. |
 | BL-025 | Stock count controls | Inventory | FR-INV-020, FR-COUNT-007 | Must | BL-022 | M | Cut-off/freeze, blind counting, variance reasons and Recount/Rejected statuses work. **Blocked by open question (cut-off mechanism; MVP: warehouse posting freeze).** |
 | BL-026 | Transfer reservation and discrepancy resolution | Inventory | FR-INV-021, FR-INV-022 | Must | BL-005 | M | Approved transfers reserve source stock; rejected/missing qty resolved with reason and permission. **Blocked by open question (missing-qty resolution).** |
 | BL-027 | Negative-stock and over-receipt policy settings | Inventory | FR-ADMIN-004 | Must | - | S | Settings change behaviour; tests cover both allow and block. |
