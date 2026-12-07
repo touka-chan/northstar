@@ -263,7 +263,7 @@ export class SalesService {
     }
 
     try {
-      const result = await this.prisma.$transaction(async (tx) => {
+      const result = await withNumberRetry(() => this.prisma.$transaction(async (tx) => {
         if (dto.idempotencyKey) {
           const existing = await tx.salesDispatch.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
           if (existing) return { dispatch: existing, duplicate: true, complete: false };
@@ -373,7 +373,7 @@ export class SalesService {
           });
         }
         return { dispatch, duplicate: false, complete, invoiceNumber };
-      });
+      }));
 
       if (!result.duplicate) {
         await this.audit.log({
