@@ -225,16 +225,15 @@ export class PurchasingService {
     if (products.length !== productIds.length) throw new BadRequestException("One or more products are unknown");
     for (const product of products) assertActive(product, `Product ${product.sku}`);
 
-    const last = await this.prisma.purchaseOrder.findFirst({
-      where: { companyId: actor.companyId },
-      orderBy: { number: "desc" },
-      select: { number: true },
-    });
-    const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
-    const number = `PO-2026-${String(next).padStart(4, "0")}`;
-
-    try {
-      const po = await this.prisma.purchaseOrder.create({
+    const po = await withNumberRetry(async () => {
+      const last = await this.prisma.purchaseOrder.findFirst({
+        where: { companyId: actor.companyId },
+        orderBy: { number: "desc" },
+        select: { number: true },
+      });
+      const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
+      const number = `PO-2026-${String(next).padStart(4, "0")}`;
+      return this.prisma.purchaseOrder.create({
         data: {
           companyId: actor.companyId,
           supplierId: dto.supplierId,
@@ -256,21 +255,16 @@ export class PurchasingService {
         },
         include: PO_INCLUDE,
       });
-      await this.audit.log({
-        actorId: actor.id,
-        branchId: po.branchId,
-        action: "purchase_order.created",
-        entityType: "PurchaseOrder",
-        entityId: po.id,
-        metadata: { number: po.number },
-      });
-      return toPo(po);
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        throw new ConflictException("Purchase order number collision, retry");
-      }
-      throw error;
-    }
+    });
+    await this.audit.log({
+      actorId: actor.id,
+      branchId: po.branchId,
+      action: "purchase_order.created",
+      entityType: "PurchaseOrder",
+      entityId: po.id,
+      metadata: { number: po.number },
+    });
+    return toPo(po);
   }
 
   async submit(id: string, actor: AuthUser) {
