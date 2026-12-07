@@ -155,8 +155,8 @@ export class InventoryService {
         });
 
         // Serialize concurrent postings for this product/warehouse pair.
-        const locked = await tx.$queryRaw<{ id: string; on_hand: number }[]>`
-          SELECT id, "onHand" AS on_hand FROM "InventoryBalance"
+        const locked = await tx.$queryRaw<{ id: string; on_hand: number; reserved: number }[]>`
+          SELECT id, "onHand" AS on_hand, reserved FROM "InventoryBalance"
           WHERE "productId" = ${dto.productId} AND "warehouseId" = ${dto.warehouseId}
           FOR UPDATE
         `;
@@ -184,8 +184,29 @@ export class InventoryService {
             balanceAfter: next,
           },
         });
-        return { movement, onHand: next, duplicate: false };
+
+        // BR-026 policy: an adjustment may drop on-hand below reserved. List
+        // every open order holding a reservation (not a guess of which is short).
+        const openOrders =
+          current.reserved > next
+            ? await tx.salesOrder.findMany({
+                where: {
+                  companyId: actor.companyId,
+                  warehouseId: dto.warehouseId,
+                  status: { in: ["Confirmed", "Partially Fulfilled"] },
+                  items: { some: { productId: dto.productId } },
+                },
+                select: { id: true, number: true },
+                orderBy: { number: "asc" },
+              })
+            : [];
+
+        return { movement, onHand: next, reserved: current.reserved, openOrders, duplicate: false };
       });
+
+      const openOrders = ("openOrders" in result ? result.openOrders : []) ?? [];
+      const reserved = ("reserved" in result ? result.reserved : 0) ?? 0;
+      const shortage = Math.max(0, reserved - result.onHand);
 
       if (!result.duplicate) {
         await this.audit.log({
@@ -201,6 +222,23 @@ export class InventoryService {
             reason: dto.reason,
           },
         });
+        if (shortage > 0) {
+          await this.audit.log({
+            actorId: actor.id,
+            branchId: warehouse.branchId,
+            action: "inventory.below_reserved",
+            entityType: "InventoryBalance",
+            entityId: result.movement.id,
+            metadata: {
+              product: product.sku,
+              warehouse: warehouse.code,
+              onHand: result.onHand,
+              reserved,
+              shortage,
+              orders: openOrders.map((order) => order.number),
+            },
+          });
+        }
       }
 
       return {
@@ -208,6 +246,9 @@ export class InventoryService {
         duplicate: result.duplicate,
         quantity: result.movement.quantity,
         onHand: result.onHand,
+        reserved,
+        shortage,
+        affectedOrders: openOrders.map((order) => ({ id: order.id, number: order.number })),
         available: result.onHand,
         product: { id: product.id, sku: product.sku, name: product.name },
         warehouse: { id: warehouse.id, code: warehouse.code },
