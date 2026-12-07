@@ -95,7 +95,7 @@ result and never deducts stock twice.
 
 - **B.1.1 Block self-approval.** FR-APP-006: a user cannot approve a document they requested. The API currently allows an administrator to approve their own PO.
 - **B.1.2 Enforce master-data status in postings.** FR-INV-024: inactive products, suppliers, customers, branches and warehouses cannot be used in new documents. Currently no posting path checks `status`.
-- **B.1.3 Database invariants.** BR-026: `on_hand >= 0`, `reserved >= 0`, `reserved <= on_hand`, `in_transit >= 0` as database CHECK constraints (services already validate most of this, but not at the DB level).
+- **B.1.3 Database invariants.** BR-026: hard database CHECK constraints for `on_hand >= 0`, `reserved >= 0` and `in_transit >= 0`. `reserved <= on_hand` is a service-layer policy, not a DB constraint: new reservations and dispatches are blocked when they exceed available stock, while stock adjustments that drop on-hand below reserved are allowed and automatically flag the affected orders. This policy is an open question (see Open questions).
 - **B.1.4 Document number uniqueness under concurrency.** FR-SEQ-001: numbers are generated per service (max + 1) and protected only by unique constraints. Add retry on conflict and, in Phase 4, a `document_sequences` table.
 
 ## B.2 Costing and valuation (Must)
@@ -257,3 +257,23 @@ FR-ADMIN-005 Must: Backup and restore procedures and RPO/RTO are documented and 
 
 - Could: batch/lot/serial/expiry tracking
 - Future: barcode scanning and labels, consignment stock, multi-currency, payroll/GL (excluded by SRS §5.2)
+
+---
+
+# Open questions (client and accountant)
+
+From the corrected review, Section 6, plus two questions raised in this review round.
+Items blocked by these questions are tagged **"Blocked by open question"** in `backlog.md`.
+Tax and BIR questions are **pending accountant validation**.
+
+1. Costing method: weighted average or FIFO? (blocks BL-021; default weighted average proposed)
+2. Is the company VAT-registered, and which tax treatments apply to its products? (pending accountant validation; blocks BL-035)
+3. Which BIR invoicing and registration requirements currently apply, including EOPT changes? (pending accountant validation)
+4. Is negative stock allowed, and what is the over-receipt tolerance?
+5. When is the invoice issued: at order confirmation, at dispatch, or on request?
+6. Do reservations happen at confirmation, and when do they expire?
+7. Can a branch sell from another branch's warehouse?
+8. What are the approval thresholds per document type, branch and role?
+9. How should a missing transfer quantity normally be resolved? (blocks BL-026)
+10. `reserved <= on_hand`: hard-block overselling, or allow it with flagged orders? Current proposal: service-layer block for new reservations and dispatches; adjustments may drop on-hand below reserved and flag the affected orders. (blocks BL-003)
+11. Stock count cut-off mechanism: for the MVP, propose a **warehouse posting freeze during the count**; a snapshot-baseline approach can follow later. (blocks BL-025)
