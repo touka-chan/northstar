@@ -257,6 +257,19 @@ export class SalesService {
           if (existing) return { dispatch: existing, duplicate: true, complete: false };
         }
 
+        // Serialize dispatches for this order and re-validate on fresh data so
+        // two concurrent requests cannot over-dispatch the same line.
+        await tx.$queryRaw`SELECT id FROM "SalesOrder" WHERE id = ${so.id} FOR UPDATE`;
+        const freshItems = await tx.salesOrderItem.findMany({ where: { salesOrderId: so.id } });
+        const freshById = new Map(freshItems.map((item) => [item.id, item]));
+        for (const line of dto.lines) {
+          const item = freshById.get(line.soItemId);
+          if (!item) throw new BadRequestException(`Line ${line.soItemId} does not belong to this order`);
+          if (line.quantity > item.quantity - item.quantityFulfilled) {
+            throw new BadRequestException("Dispatch exceeds the outstanding quantity");
+          }
+        }
+
         const last = await tx.salesDispatch.findFirst({
           where: { companyId: actor.companyId },
           orderBy: { number: "desc" },
@@ -277,7 +290,7 @@ export class SalesService {
         });
 
         const sorted = dto.lines
-          .map((line) => ({ line, item: itemById.get(line.soItemId)! }))
+          .map((line) => ({ line, item: freshById.get(line.soItemId)! }))
           .sort((a, b) => a.item.productId.localeCompare(b.item.productId));
 
         for (const { line, item } of sorted) {
