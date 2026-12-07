@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
+import { assertActive } from "../common/active";
 import type { AuthUser } from "../common/auth-user";
 import { CreatePurchaseOrderDto, PoQueryDto, PostReceiptDto, ReceiptQueryDto } from "./dto/purchasing.dto";
 
@@ -207,16 +208,21 @@ export class PurchasingService {
   async create(dto: CreatePurchaseOrderDto, actor: AuthUser) {
     const warehouse = await this.prisma.warehouse.findFirst({
       where: { id: dto.warehouseId, branch: { companyId: actor.companyId } },
+      include: { branch: true },
     });
     if (!warehouse) throw new BadRequestException("Warehouse not found");
     await this.scope.assertBranch(actor, warehouse.branchId);
+    assertActive(warehouse, "Warehouse");
+    assertActive(warehouse.branch, "Branch");
 
     const supplier = await this.prisma.supplier.findFirst({ where: { id: dto.supplierId, companyId: actor.companyId } });
     if (!supplier) throw new BadRequestException("Supplier not found");
+    assertActive(supplier, "Supplier");
 
     const productIds = [...new Set(dto.lines.map((line) => line.productId))];
-    const productCount = await this.prisma.product.count({ where: { id: { in: productIds }, companyId: actor.companyId } });
-    if (productCount !== productIds.length) throw new BadRequestException("One or more products are unknown");
+    const products = await this.prisma.product.findMany({ where: { id: { in: productIds }, companyId: actor.companyId } });
+    if (products.length !== productIds.length) throw new BadRequestException("One or more products are unknown");
+    for (const product of products) assertActive(product, `Product ${product.sku}`);
 
     const last = await this.prisma.purchaseOrder.findFirst({
       where: { companyId: actor.companyId },
@@ -271,6 +277,10 @@ export class PurchasingService {
   }
 
   async approve(id: string, actor: AuthUser) {
+    const po = await this.prisma.purchaseOrder.findFirst({ where: { id, companyId: actor.companyId } });
+    if (po && po.requestedById === actor.id) {
+      throw new ForbiddenException("You cannot approve your own purchase order");
+    }
     return this.transition(id, actor, ["Submitted"], "Approved", "purchase_order.approved", {
       approvedBy: { connect: { id: actor.id } },
       approvedAt: new Date(),
@@ -278,6 +288,10 @@ export class PurchasingService {
   }
 
   async reject(id: string, actor: AuthUser) {
+    const po = await this.prisma.purchaseOrder.findFirst({ where: { id, companyId: actor.companyId } });
+    if (po && po.requestedById === actor.id) {
+      throw new ForbiddenException("You cannot reject your own purchase order");
+    }
     return this.transition(id, actor, ["Submitted"], "Rejected", "purchase_order.rejected");
   }
 

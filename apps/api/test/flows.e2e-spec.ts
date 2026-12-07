@@ -55,6 +55,7 @@ async function balanceOf(token: string, warehouse: string, sku: string) {
 
 describe("Wave 2 flows (e2e)", () => {
   let token: string;
+  let approver = "";
   let mnl: { id: string; code: string };
   let qc: { id: string; code: string };
   let supplierId: string;
@@ -62,6 +63,7 @@ describe("Wave 2 flows (e2e)", () => {
 
   beforeAll(async () => {
     token = await login();
+    approver = await login("ben.tan@northstar.ph");
     const branches = await call("GET", "/branches", undefined, token);
     const mnlBranch = (branches.json as unknown as { code: string; warehouses: { id: string; code: string }[] }[]).find((entry) => entry.code === "MNL")!;
     const qcBranch = (branches.json as unknown as { code: string; warehouses: { id: string; code: string }[] }[]).find((entry) => entry.code === "QC")!;
@@ -91,7 +93,8 @@ describe("Wave 2 flows (e2e)", () => {
     expect(created.status).toBe(201);
     const transferId = created.json.id as string;
 
-    expect((await call("POST", `/transfers/${transferId}/approve`, {}, token)).status).toBe(201);
+    const approver = await login("ben.tan@northstar.ph");
+    expect((await call("POST", `/transfers/${transferId}/approve`, {}, approver)).status).toBe(201);
     const dispatched = await call("POST", `/transfers/${transferId}/dispatch`, { idempotencyKey: `t-disp-${Date.now()}` }, token);
     expect(dispatched.status).toBe(201);
     expect(dispatched.json.status).toBe("In Transit");
@@ -138,7 +141,7 @@ describe("Wave 2 flows (e2e)", () => {
     }, token);
     const poId = created.json.id as string;
     await call("POST", `/purchase-orders/${poId}/submit`, {}, token);
-    await call("POST", `/purchase-orders/${poId}/approve`, {}, token);
+    await call("POST", `/purchase-orders/${poId}/approve`, {}, approver);
     const poItemId = (created.json.items as unknown as { id: string }[])[0].id;
 
     const first = await call("POST", `/purchase-orders/${poId}/receipts`, {
@@ -191,7 +194,7 @@ describe("Wave 2 flows (e2e)", () => {
     }, token);
     const poId = created.json.id as string;
     await call("POST", `/purchase-orders/${poId}/submit`, {}, token);
-    await call("POST", `/purchase-orders/${poId}/approve`, {}, token);
+    await call("POST", `/purchase-orders/${poId}/approve`, {}, approver);
     const poItemId = (created.json.items as unknown as { id: string }[])[0].id;
 
     const [a, b] = await Promise.all([
@@ -251,3 +254,5 @@ describe("Wave 2 flows (e2e)", () => {
     expect(second.status).toBe(409);
   });
 });
+
+export {};

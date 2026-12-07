@@ -22,6 +22,12 @@ export class BranchScopeService {
       throw new ForbiddenException("Branch outside your scope");
     }
   }
+
+  assertAnyBranch(user: AuthUser, branchIds: string[]): void {
+    if (!branchIds.some((branchId) => user.branchIds.includes(branchId))) {
+      throw new ForbiddenException("Branch outside your scope");
+    }
+  }
 }
 
 @Global()
