@@ -4,6 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { assertActive } from "../common/active";
+import { withNumberRetry } from "../common/document-number";
 import type { AuthUser } from "../common/auth-user";
 import { DispatchDto, CreateSalesOrderDto, SoQueryDto } from "./dto/sales.dto";
 
@@ -118,34 +119,35 @@ export class SalesService {
     if (catalog.length !== productIds.length) throw new BadRequestException("One or more products are unknown");
     for (const product of catalog) assertActive(product, `Product ${product.sku}`);
 
-    const last = await this.prisma.salesOrder.findFirst({
-      where: { companyId: actor.companyId },
-      orderBy: { number: "desc" },
-      select: { number: true },
-    });
-    const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
-    const number = `SO-2026-${String(next).padStart(4, "0")}`;
-
-    const order = await this.prisma.salesOrder.create({
-      data: {
-        companyId: actor.companyId,
-        customerId: dto.customerId,
-        branchId: warehouse.branchId,
-        warehouseId: warehouse.id,
-        number,
-        status: "Draft",
-        requestedById: actor.id,
-        expectedDate: dto.expectedDate ? new Date(dto.expectedDate) : undefined,
-        notes: dto.notes,
-        items: {
-          create: dto.lines.map((line) => ({
-            productId: line.productId,
-            quantity: line.quantity,
-            unitPrice: line.unitPrice,
-          })),
+    const order = await withNumberRetry(async () => {
+      const last = await this.prisma.salesOrder.findFirst({
+        where: { companyId: actor.companyId },
+        orderBy: { number: "desc" },
+        select: { number: true },
+      });
+      const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
+      const number = `SO-2026-${String(next).padStart(4, "0")}`;
+      return this.prisma.salesOrder.create({
+        data: {
+          companyId: actor.companyId,
+          customerId: dto.customerId,
+          branchId: warehouse.branchId,
+          warehouseId: warehouse.id,
+          number,
+          status: "Draft",
+          requestedById: actor.id,
+          expectedDate: dto.expectedDate ? new Date(dto.expectedDate) : undefined,
+          notes: dto.notes,
+          items: {
+            create: dto.lines.map((line) => ({
+              productId: line.productId,
+              quantity: line.quantity,
+              unitPrice: line.unitPrice,
+            })),
+          },
         },
-      },
-      include: SO_INCLUDE,
+        include: SO_INCLUDE,
+      });
     });
     await this.audit.log({ actorId: actor.id, branchId: warehouse.branchId, action: "sales_order.created", entityType: "SalesOrder", entityId: order.id, metadata: { number: order.number } });
     return toSo(order);
