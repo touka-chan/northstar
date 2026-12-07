@@ -176,6 +176,15 @@ export class TransfersService {
     if (transfer.status !== "Approved") throw new BadRequestException(`Cannot dispatch a ${transfer.status} transfer`);
 
     const result = await this.prisma.$transaction(async (tx) => {
+      // Serialize postings for this transfer: the status must still be
+      // Approved once we hold the row lock.
+      const lockedTransfer = await tx.$queryRaw<{ status: string }[]>`
+        SELECT status FROM "Transfer" WHERE id = ${transfer.id} FOR UPDATE
+      `;
+      if (!lockedTransfer[0] || lockedTransfer[0].status !== "Approved") {
+        throw new BadRequestException("Transfer is no longer approved for dispatch");
+      }
+
       const sorted = [...transfer.items].sort((a, b) => a.productId.localeCompare(b.productId));
       for (const item of sorted) {
         await tx.inventoryBalance.upsert({
