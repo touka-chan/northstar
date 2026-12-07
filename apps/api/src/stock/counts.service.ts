@@ -168,6 +168,14 @@ export class CountsService {
     if (count.status !== "Approved") throw new BadRequestException(`Cannot post a ${count.status} count`);
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      // Serialize posting on the count row: only one post may proceed.
+      const locked = await tx.$queryRaw<{ status: string }[]>`
+        SELECT status FROM "StockCount" WHERE id = ${count.id} FOR UPDATE
+      `;
+      if (!locked[0] || locked[0].status !== "Approved") {
+        throw new BadRequestException("Stock count is no longer approved for posting");
+      }
+
       const variances = count.items
         .filter((item) => item.countedQuantity !== null && item.countedQuantity !== item.systemQuantity)
         .sort((a, b) => a.productId.localeCompare(b.productId));
