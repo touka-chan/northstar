@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
+import { withNumberRetry } from "../common/document-number";
 import type { AuthUser } from "../common/auth-user";
 import { CreateCountDto, PostingKeyDto, SaveCountLinesDto } from "./dto/stock.dto";
 
@@ -86,10 +87,12 @@ export class CountsService {
       orderBy: { number: "desc" },
       select: { number: true },
     });
-    const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
-    const number = `CNT-2026-${String(next).padStart(4, "0")}`;
+    let next = last ? Number(last.number.split("-").pop()) + 1 : 1;
+    let number = `CNT-2026-${String(next).padStart(4, "0")}`;
 
-    const count = await this.prisma.stockCount.create({
+    const count = await withNumberRetry(
+      () =>
+        this.prisma.stockCount.create({
       data: {
         companyId: actor.companyId,
         warehouseId: warehouse.id,
@@ -102,7 +105,17 @@ export class CountsService {
         },
       },
       include: COUNT_INCLUDE,
-    });
+      }),
+      async () => {
+        const latest = await this.prisma.stockCount.findFirst({
+          where: { companyId: actor.companyId },
+          orderBy: { number: "desc" },
+          select: { number: true },
+        });
+        next = latest ? Number(latest.number.split("-").pop()) + 1 : 1;
+        number = `CNT-2026-${String(next).padStart(4, "0")}`;
+      }
+    );
     await this.audit.log({ actorId: actor.id, branchId: warehouse.branchId, action: "stock_count.created", entityType: "StockCount", entityId: count.id, metadata: { number } });
     return toCount(count);
   }
