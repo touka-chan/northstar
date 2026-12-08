@@ -5,6 +5,7 @@ import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { assertActive } from "../common/active";
 import { withNumberRetry } from "../common/document-number";
+import { lockBalances, withDeadlockRetry } from "../common/stock-lock";
 import type { AuthUser } from "../common/auth-user";
 import { CreateTransferDto, PostingKeyDto, ReceiveTransferDto, TransferQueryDto } from "./dto/stock.dto";
 
@@ -182,7 +183,8 @@ export class TransfersService {
     }
     if (transfer.status !== "Approved") throw new BadRequestException(`Cannot dispatch a ${transfer.status} transfer`);
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    const result = await withDeadlockRetry(() =>
+      this.prisma.$transaction(async (tx) => {
       // Serialize postings for this transfer: the status must still be
       // Approved once we hold the row lock.
       const lockedTransfer = await tx.$queryRaw<{ status: string }[]>`
@@ -192,8 +194,7 @@ export class TransfersService {
         throw new BadRequestException("Transfer is no longer approved for dispatch");
       }
 
-      const sorted = [...transfer.items].sort((a, b) => a.productId.localeCompare(b.productId));
-      for (const item of sorted) {
+      for (const item of transfer.items) {
         await tx.inventoryBalance.upsert({
           where: { productId_warehouseId: { productId: item.productId, warehouseId: transfer.fromWarehouseId } },
           create: { companyId: actor.companyId, productId: item.productId, warehouseId: transfer.fromWarehouseId },
@@ -204,21 +205,24 @@ export class TransfersService {
           create: { companyId: actor.companyId, productId: item.productId, warehouseId: transfer.toWarehouseId },
           update: {},
         });
-        const locked = await tx.$queryRaw<{ id: string; warehouse_id: string; on_hand: number; in_transit: number }[]>`
-          SELECT id, "warehouseId" AS warehouse_id, "onHand" AS on_hand, "inTransit" AS in_transit
-          FROM "InventoryBalance"
-          WHERE "productId" = ${item.productId} AND "warehouseId" IN (${transfer.fromWarehouseId}, ${transfer.toWarehouseId})
-          ORDER BY "warehouseId"
-          FOR UPDATE
-        `;
-        const source = locked.find((row) => row.warehouse_id === transfer.fromWarehouseId);
-        const destination = locked.find((row) => row.warehouse_id === transfer.toWarehouseId);
+      }
+      const locked = await lockBalances(
+        tx,
+        transfer.items.flatMap((item) => [
+          { productId: item.productId, warehouseId: transfer.fromWarehouseId },
+          { productId: item.productId, warehouseId: transfer.toWarehouseId },
+        ])
+      );
+
+      for (const item of [...transfer.items].sort((a, b) => a.productId.localeCompare(b.productId))) {
+        const source = locked.get(`${item.productId}:${transfer.fromWarehouseId}`);
+        const destination = locked.get(`${item.productId}:${transfer.toWarehouseId}`);
         if (!source || !destination) throw new NotFoundException("Stock balance not found");
-        if (source.on_hand < item.quantityRequested) {
+        if (source.onHand < item.quantityRequested) {
           throw new BadRequestException(`Insufficient stock at ${transfer.fromWarehouse.code}`);
         }
-        await tx.inventoryBalance.update({ where: { id: source.id }, data: { onHand: source.on_hand - item.quantityRequested } });
-        await tx.inventoryBalance.update({ where: { id: destination.id }, data: { inTransit: destination.in_transit + item.quantityRequested } });
+        await tx.inventoryBalance.update({ where: { id: source.id }, data: { onHand: source.onHand - item.quantityRequested } });
+        await tx.inventoryBalance.update({ where: { id: destination.id }, data: { inTransit: destination.inTransit + item.quantityRequested } });
         await tx.stockMovement.create({
           data: {
             companyId: actor.companyId,
@@ -231,17 +235,19 @@ export class TransfersService {
             reference: transfer.number,
             reason: "Transfer dispatch",
             actorId: actor.id,
-            balanceAfter: source.on_hand - item.quantityRequested,
+            balanceAfter: source.onHand - item.quantityRequested,
           },
         });
         await tx.transferItem.update({ where: { id: item.id }, data: { quantityDispatched: item.quantityRequested } });
+        source.onHand -= item.quantityRequested;
+        destination.inTransit += item.quantityRequested;
       }
       return tx.transfer.update({
         where: { id },
         data: { status: "In Transit", dispatchKey: dto.idempotencyKey },
         include: TRANSFER_INCLUDE,
       });
-    });
+    }));
 
     await this.audit.log({ actorId: actor.id, branchId: transfer.fromWarehouse.branchId, action: "transfer.dispatched", entityType: "Transfer", entityId: id, metadata: { number: transfer.number } });
     return { ...toTransfer(result), duplicate: false };
