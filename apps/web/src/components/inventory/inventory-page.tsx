@@ -9,8 +9,15 @@ import { Select } from "@/components/ui/field";
 import { useSession } from "@/components/session-provider";
 import { useScope } from "@/components/scope-provider";
 import { IconPlus, IconSearch } from "@/components/ui/icons";
+import { ApiInventoryPage } from "./inventory-api";
 
 export function InventoryPage() {
+  const { apiUser, token } = useSession();
+  if (apiUser && token) return <ApiInventoryPage />;
+  return <DemoInventoryPage />;
+}
+
+function DemoInventoryPage() {
   const { can } = useSession();
   const { inScope } = useScope();
   const [warehouse, setWarehouse] = useState("");

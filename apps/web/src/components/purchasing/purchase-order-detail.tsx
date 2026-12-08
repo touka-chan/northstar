@@ -25,6 +25,7 @@ import { branchOf } from "@/lib/scope";
 import { IconArrowLeft, IconPlus } from "@/components/ui/icons";
 import { RecordMissing } from "@/components/module/record-missing";
 import { OutsideScope } from "@/components/module/outside-scope";
+import { ApiPurchaseOrderDetail } from "./purchasing-api";
 
 type Action = "submit" | "approve" | "reject" | "close";
 
@@ -63,6 +64,12 @@ const STATUS_AFTER: Record<Action, PoStatus> = {
 };
 
 export function PurchaseOrderDetail({ no }: { no: string }) {
+  const { apiUser, token } = useSession();
+  if (apiUser && token) return <ApiPurchaseOrderDetail number={no} />;
+  return <DemoPurchaseOrderDetail no={no} />;
+}
+
+function DemoPurchaseOrderDetail({ no }: { no: string }) {
   const po = findPo(no);
   const { toast } = useToast();
   const { can } = useSession();

@@ -12,15 +12,39 @@ import { SettingsPage } from "@/components/module/settings-page";
 import { ReportPage } from "@/components/module/report-page";
 import { PurchaseOrderList } from "@/components/purchasing/purchase-order-list";
 import { PurchaseOrderDetail } from "@/components/purchasing/purchase-order-detail";
+import { PurchaseOrderFormRoute } from "@/components/purchasing/purchase-order-form";
 import { ReceivingForm } from "@/components/purchasing/receiving-form";
+import { GoodsReceiptsPage } from "@/components/purchasing/goods-receipts-page";
+import { GoodsReceiptDetailRoute } from "@/components/purchasing/goods-receipts-page";
 import { ApprovalInbox } from "@/components/approvals/approval-inbox";
+import { PaymentsPage } from "@/components/finance/payments-page";
+import { ReportsRoute } from "@/components/reports/reports-api";
 import { InventoryPage } from "@/components/inventory/inventory-page";
+import { TransfersPage } from "@/components/inventory/transfers-api";
+import { StockCountsPage } from "@/components/inventory/counts-api";
+import { AdjustmentFormRoute } from "@/components/inventory/inventory-api";
 import { StockDetail } from "@/components/inventory/stock-detail";
 import { TransferDetail } from "@/components/inventory/transfer-detail";
 import { CountSheet } from "@/components/inventory/count-sheet";
 import { SalesOrderDetail } from "@/components/sales/sales-order-detail";
+import { SalesOrdersPage } from "@/components/sales/sales-api";
+import { QuotationDetailRoute, QuotationsPage } from "@/components/sales/quotations-page";
 import { InvoiceDetail } from "@/components/sales/invoice-detail";
 import { UsersRolesPage } from "@/components/access/users-roles-page";
+import { ProductsPage } from "@/components/catalog/products-page";
+import { ProductDetailRoute } from "@/components/catalog/product-detail";
+import { ProductFormRoute } from "@/components/catalog/product-form";
+import { CategoriesPage } from "@/components/catalog/categories-page";
+import { UnitsPage } from "@/components/catalog/units-page";
+import {
+  CustomerDetail,
+  CustomerForm,
+  CustomersPage,
+  SupplierDetail,
+  SupplierForm,
+  SuppliersPage,
+} from "@/components/catalog/simple-master";
+import { EmployeeDetailRoute, EmployeeFormRoute, EmployeesPage } from "@/components/hr/employees";
 
 interface PageProps {
   params: Promise<{ slug: string[] }>;
@@ -46,22 +70,57 @@ function customScreen(
   const path = slug.join("/");
 
   if (path === "purchase-orders") return <PurchaseOrderList />;
+  if (path === "purchase-orders/new") return <PurchaseOrderFormRoute />;
   if (path === "approvals") return <ApprovalInbox />;
   if (path === "inventory") return <InventoryPage />;
+  if (path === "inventory/new") return <AdjustmentFormRoute />;
+  if (path === "transfers") return <TransfersPage />;
+  if (path === "stock-counts") return <StockCountsPage />;
+  if (path === "payments") return <PaymentsPage />;
+  if (path.startsWith("reports/")) return <ReportsRoute path={path} />;
+  if (path === "sales-orders") return <SalesOrdersPage />;
+  if (path === "quotations") return <QuotationsPage />;
   if (path === "users") return <UsersRolesPage />;
+  if (path === "goods-receipts") return <GoodsReceiptsPage />;
   if (path === "goods-receipts/new") {
     const po = typeof query.po === "string" ? query.po : undefined;
     return <ReceivingForm initialPo={po} />;
+  }
+
+  if (slug[0] === "products") {
+    if (slug.length === 1) return <ProductsPage />;
+    if (slug.length === 2 && slug[1] === "new") return <ProductFormRoute />;
+    if (slug.length === 2) return <ProductDetailRoute id={slug[1]} />;
+    if (slug.length === 3 && slug[2] === "edit") return <ProductFormRoute id={slug[1]} />;
+  }
+  if (path === "categories") return <CategoriesPage />;
+  if (path === "units") return <UnitsPage />;
+
+  if (slug[0] === "suppliers" || slug[0] === "customers") {
+    const isSupplier = slug[0] === "suppliers";
+    if (slug.length === 1) return isSupplier ? <SuppliersPage /> : <CustomersPage />;
+    if (slug.length === 2 && slug[1] === "new") return isSupplier ? <SupplierForm /> : <CustomerForm />;
+    if (slug.length === 2) return isSupplier ? <SupplierDetail id={slug[1]} /> : <CustomerDetail id={slug[1]} />;
+    if (slug.length === 3 && slug[2] === "edit") return isSupplier ? <SupplierForm id={slug[1]} /> : <CustomerForm id={slug[1]} />;
+  }
+
+  if (slug[0] === "employees") {
+    if (slug.length === 1) return <EmployeesPage />;
+    if (slug.length === 2 && slug[1] === "new") return <EmployeeFormRoute />;
+    if (slug.length === 2) return <EmployeeDetailRoute id={slug[1]} />;
+    if (slug.length === 3 && slug[2] === "edit") return <EmployeeFormRoute id={slug[1]} />;
   }
 
   if (slug.length === 2 && slug[1] !== "new") {
     const [head, id] = slug;
     if (head === "purchase-orders") return <PurchaseOrderDetail no={id} />;
     if (head === "inventory") return <StockDetail id={id} />;
+    if (head === "goods-receipts") return <GoodsReceiptDetailRoute id={id} />;
     if (head === "transfers") return <TransferDetail no={id} />;
     if (head === "stock-counts") return <CountSheet no={id} />;
     if (head === "sales-orders") return <SalesOrderDetail no={id} />;
     if (head === "invoices") return <InvoiceDetail no={id} />;
+    if (head === "quotations") return <QuotationDetailRoute id={id} />;
   }
 
   return null;

@@ -27,8 +27,15 @@ import { branchOf } from "@/lib/scope";
 import { IconArrowLeft, IconPlus } from "@/components/ui/icons";
 import { RecordMissing } from "@/components/module/record-missing";
 import { OutsideScope } from "@/components/module/outside-scope";
+import { ApiInvoiceDetail } from "./invoice-api";
 
 export function InvoiceDetail({ no }: { no: string }) {
+  const { apiUser, token } = useSession();
+  if (apiUser && token) return <ApiInvoiceDetail number={no} />;
+  return <DemoInvoiceDetail no={no} />;
+}
+
+function DemoInvoiceDetail({ no }: { no: string }) {
   const invoice = findInvoice(no);
   const { toast } = useToast();
   const { can } = useSession();

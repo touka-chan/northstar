@@ -16,7 +16,9 @@ import { Field, Input, Select } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
+import { useSession } from "@/components/session-provider";
 import { IconCheck, IconPlus, IconX } from "@/components/ui/icons";
+import { ApiUsersRoles } from "./users-roles-api";
 
 const ALL_PERMISSIONS = Array.from(new Set(Object.values(ROLE_PERMISSIONS).flat())) as Permission[];
 const VIEW_PERMISSIONS = ALL_PERMISSIONS.filter((permission) => permission.endsWith(".read"));
@@ -58,6 +60,12 @@ function PermissionList({ role, permissions }: { role: Role; permissions: Permis
 }
 
 export function UsersRolesPage() {
+  const { apiUser, token } = useSession();
+  if (apiUser && token) return <ApiUsersRoles token={token} />;
+  return <DemoUsersRoles />;
+}
+
+function DemoUsersRoles() {
   const { toast } = useToast();
   const [accounts, setAccounts] = useState<Persona[]>(() => ROLES.map((role) => PERSONAS[role]));
   const [matrixRole, setMatrixRole] = useState<Role>("Purchasing Officer");

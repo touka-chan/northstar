@@ -12,8 +12,16 @@ import { IconArrowLeft } from "@/components/ui/icons";
 import { RecordMissing } from "@/components/module/record-missing";
 import { OutsideScope } from "@/components/module/outside-scope";
 import { useScope } from "@/components/scope-provider";
+import { useSession } from "@/components/session-provider";
+import { ApiStockDetail } from "./inventory-api";
 
 export function StockDetail({ id }: { id: string }) {
+  const { apiUser, token } = useSession();
+  if (apiUser && token) return <ApiStockDetail id={id} />;
+  return <DemoStockDetail id={id} />;
+}
+
+function DemoStockDetail({ id }: { id: string }) {
   const { inScope } = useScope();
   const entry = findStock(id);
   if (!entry) {

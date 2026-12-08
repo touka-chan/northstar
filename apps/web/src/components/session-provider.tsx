@@ -28,6 +28,8 @@ interface SessionValue {
   can: (permission: Permission) => boolean;
   /** The signed-in API profile, or null in demo mode. */
   apiUser: ApiUser | null;
+  /** Bearer token for the API, or null in demo mode. */
+  token: string | null;
   apiStatus: ApiStatus;
   signIn: (email: string, password: string) => Promise<SignInResult>;
   signOut: () => Promise<void>;
@@ -52,6 +54,7 @@ function roleFromApi(user: ApiUser): Role {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [role, setRoleState] = useState<Role>("Purchasing Officer");
   const [apiUser, setApiUser] = useState<ApiUser | null>(null);
+  const [token, setTokenState] = useState<string | null>(null);
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
 
   // Demo mode only: remember the last local role.
@@ -67,13 +70,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // Resume an API session when a token is stored.
   useEffect(() => {
-    const token = readToken();
-    if (!token) {
+    const stored = readToken();
+    setTokenState(stored);
+    if (!stored) {
       setApiStatus("online");
       return;
     }
     let cancelled = false;
-    apiFetch<ApiUser>("/auth/me", { token })
+    apiFetch<ApiUser>("/auth/me", { token: stored })
       .then((user) => {
         if (cancelled) return;
         setApiUser(user);
@@ -110,6 +114,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         body: { email, password },
       });
       writeToken(result.accessToken);
+      setTokenState(result.accessToken);
       setApiUser(result.user);
       setRoleState(roleFromApi(result.user));
       setApiStatus("online");
@@ -134,6 +139,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     }
     writeToken(null);
+    setTokenState(null);
     try {
       window.localStorage.removeItem(ROLE_KEY);
     } catch {
@@ -164,8 +170,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [apiUser, role]);
 
   const value = useMemo<SessionValue>(
-    () => ({ role, persona, setRole, can, apiUser, apiStatus, signIn, signOut }),
-    [role, persona, setRole, can, apiUser, apiStatus, signIn, signOut]
+    () => ({ role, persona, setRole, can, apiUser, token, apiStatus, signIn, signOut }),
+    [role, persona, setRole, can, apiUser, token, apiStatus, signIn, signOut]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

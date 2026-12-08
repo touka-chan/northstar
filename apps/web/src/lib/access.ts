@@ -24,12 +24,16 @@ export type Permission =
   | "product.read"
   | "product.create"
   | "supplier.read"
+  | "supplier.create"
   | "customer.read"
+  | "customer.create"
   | "employee.read"
+  | "employee.manage"
   | "inventory.read"
   | "inventory.adjust"
   | "stock_count.read"
   | "transfer.read"
+  | "transfer.manage"
   | "purchase_order.read"
   | "purchase_order.create"
   | "purchase_order.approve"
@@ -40,6 +44,7 @@ export type Permission =
   | "quotation.read"
   | "sales_order.read"
   | "sales_order.create"
+  | "sales_order.dispatch"
   | "invoice.read"
   | "payment.read"
   | "payment.record"
@@ -117,11 +122,16 @@ const READS: Permission[] = [
 
 const WRITES: Permission[] = [
   "product.create",
+  "supplier.create",
+  "customer.create",
+  "employee.manage",
   "inventory.adjust",
   "purchase_order.create",
   "purchase_order.approve",
   "goods_receipt.post",
   "sales_order.create",
+  "sales_order.dispatch",
+  "transfer.manage",
   "payment.record",
   "report.export",
   "user.manage",
@@ -143,6 +153,9 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "goods_receipt.post",
     "inventory.adjust",
     "report.export",
+    "supplier.create",
+    "customer.create",
+    "employee.manage",
   ],
   "Purchasing Officer": [
     "dashboard.read",
@@ -152,6 +165,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "inventory.read",
     "purchase_order.read",
     "purchase_order.create",
+    "supplier.create",
     "goods_receipt.read",
     "approval.read",
     "quotation.read",
@@ -168,6 +182,9 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "purchase_order.read",
     "goods_receipt.read",
     "goods_receipt.post",
+    "sales_order.read",
+    "sales_order.dispatch",
+    "transfer.manage",
   ],
   "Inventory Officer": [
     "dashboard.read",
@@ -176,6 +193,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "inventory.adjust",
     "stock_count.read",
     "transfer.read",
+    "transfer.manage",
     "goods_receipt.read",
     "purchase_order.read",
     "report.read",
@@ -188,6 +206,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "quotation.read",
     "sales_order.read",
     "sales_order.create",
+    "sales_order.dispatch",
+    "customer.create",
     "invoice.read",
     "payment.read",
     "report.read",
@@ -205,7 +225,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "report.read",
     "report.export",
   ],
-  "HR Officer": ["dashboard.read", "employee.read", "report.read"],
+  "HR Officer": ["dashboard.read", "employee.read", "employee.manage", "report.read"],
   Auditor: READS,
 };
 
