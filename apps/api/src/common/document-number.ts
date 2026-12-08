@@ -8,7 +8,11 @@ import { Prisma } from "@prisma/client";
  * the create (or the whole transaction). Retries are bounded and end in a clean
  * 409 - a number collision never surfaces as a 500.
  */
-export async function withNumberRetry<T>(create: () => Promise<T>, attempts = 5): Promise<T> {
+export async function withNumberRetry<T>(
+  create: () => Promise<T>,
+  refresh?: () => Promise<void>,
+  attempts = 5
+): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await create();
@@ -18,6 +22,7 @@ export async function withNumberRetry<T>(create: () => Promise<T>, attempts = 5)
       if (attempt >= attempts) {
         throw new ConflictException("Could not allocate a document number after several attempts; please retry");
       }
+      if (refresh) await refresh();
     }
   }
 }

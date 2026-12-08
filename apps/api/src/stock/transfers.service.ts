@@ -4,6 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { assertActive } from "../common/active";
+import { withNumberRetry } from "../common/document-number";
 import type { AuthUser } from "../common/auth-user";
 import { CreateTransferDto, PostingKeyDto, ReceiveTransferDto, TransferQueryDto } from "./dto/stock.dto";
 
@@ -115,22 +116,28 @@ export class TransfersService {
     if (products.length !== productIds.length) throw new BadRequestException("One or more products are unknown");
     for (const product of products) assertActive(product, `Product ${product.sku}`);
 
-    const number = await nextNumber(this.prisma, "transfer", actor.companyId);
-    const transfer = await this.prisma.transfer.create({
-      data: {
-        companyId: actor.companyId,
-        fromWarehouseId: from.id,
-        toWarehouseId: to.id,
-        number,
-        status: "Submitted",
-        requestedById: actor.id,
-        notes: dto.notes,
-        items: {
-          create: dto.lines.map((line) => ({ productId: line.productId, quantityRequested: line.quantity })),
-        },
-      },
-      include: TRANSFER_INCLUDE,
-    });
+    let number = await nextNumber(this.prisma, "transfer", actor.companyId);
+    const transfer = await withNumberRetry(
+      () =>
+        this.prisma.transfer.create({
+          data: {
+            companyId: actor.companyId,
+            fromWarehouseId: from.id,
+            toWarehouseId: to.id,
+            number,
+            status: "Submitted",
+            requestedById: actor.id,
+            notes: dto.notes,
+            items: {
+              create: dto.lines.map((line) => ({ productId: line.productId, quantityRequested: line.quantity })),
+            },
+          },
+          include: TRANSFER_INCLUDE,
+        }),
+      async () => {
+        number = await nextNumber(this.prisma, "transfer", actor.companyId);
+      }
+    );
     await this.audit.log({
       actorId: actor.id,
       branchId: from.branchId,
