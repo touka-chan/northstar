@@ -31,6 +31,7 @@ module.exports = async function globalSetup() {
     PORT: String(API_PORT),
     LOGIN_THROTTLE_LIMIT: "200",
   };
+  execSync("npx prisma generate", { env, stdio: "inherit", cwd: root });
   execSync("npx prisma migrate deploy", { env, stdio: "inherit", cwd: root });
   execSync("npx ts-node prisma/seed.ts", { env, stdio: "inherit", cwd: root });
   execSync("npm run build", { env, stdio: "inherit", cwd: root });
