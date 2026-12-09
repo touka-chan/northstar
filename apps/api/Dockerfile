@@ -8,7 +8,7 @@ COPY package*.json ./
 RUN npm ci
 COPY prisma ./prisma
 COPY prisma.config.ts ./
-RUN npx prisma generate
+RUN DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy" npx prisma generate
 
 FROM deps AS build
 COPY tsconfig.json tsconfig.build.json ./
