@@ -1,0 +1,119 @@
+/**
+ * Numbering under concurrency (quotation, payment) and lock order across
+ * warehouses (opposite item order must not deadlock).
+ */
+
+const BASE = process.env.E2E_API_URL ?? "http://localhost:3101/api";
+
+interface Json {
+  [key: string]: unknown;
+}
+
+async function call(method: string, url: string, body?: unknown, token?: string): Promise<{ status: number; json: Json }> {
+  const response = await fetch(BASE + url, {
+    method,
+    headers: {
+      ...(body ? { "content-type": "application/json" } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let json: Json = {};
+  try {
+    json = (await response.json()) as Json;
+  } catch {
+    json = {};
+  }
+  return { status: response.status, json };
+}
+
+async function login(): Promise<string> {
+  const result = await call("POST", "/auth/login", { email: "paolo.lim@northstar.ph", password: "Northstar123!" });
+  expect(result.status).toBe(201);
+  return result.json.accessToken as string;
+}
+
+describe("Numbering and lock order (e2e)", () => {
+  let token: string;
+  let customerId: string;
+  let branchId: string;
+  let warehouseId: string;
+  let stockProductIds: string[];
+
+  beforeAll(async () => {
+    token = await login();
+    const branches = await call("GET", "/branches", undefined, token);
+    const mnl = (branches.json as unknown as { id: string; code: string; warehouses: { id: string }[] }[]).find((entry) => entry.code === "MNL")!;
+    branchId = mnl.id;
+    warehouseId = mnl.warehouses[0].id;
+    customerId = ((await call("GET", "/customers", undefined, token)).json as unknown as { id: string }[])[0].id;
+    const balances = await call("GET", `/inventory/balances?warehouse=MNL-MAIN`, undefined, token);
+    stockProductIds = (balances.json.items as unknown as { product: { id: string } }[])
+      .slice(0, 2)
+      .map((entry) => entry.product.id);
+  });
+
+  it("concurrent quotation creation gets two different numbers", async () => {
+    const payload = {
+      customerId,
+      branchId,
+      lines: [{ productId: stockProductIds[0], quantity: 1, unitPrice: 1 }],
+    };
+    const [a, b] = await Promise.all([
+      call("POST", "/quotations", payload, token),
+      call("POST", "/quotations", payload, token),
+    ]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    expect(a.json.number).not.toBe(b.json.number);
+  });
+
+  it("concurrent payments on different invoices get two different numbers", async () => {
+    const invoices = await call("GET", "/invoices", undefined, token);
+    const open = (invoices.json.items as unknown as { id: string; balance: number }[]).filter((entry) => entry.balance >= 1).slice(0, 2);
+    expect(open.length).toBe(2);
+
+    const [a, b] = await Promise.all([
+      call("POST", `/invoices/${open[0].id}/payments`, { amount: 1, method: "Cash", reference: "CONC-1" }, token),
+      call("POST", `/invoices/${open[1].id}/payments`, { amount: 1, method: "Cash", reference: "CONC-2" }, token),
+    ]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    expect((a.json.payment as { number: string }).number).not.toBe((b.json.payment as { number: string }).number);
+  });
+
+  it("opposite item order across two dispatches does not 500", async () => {
+    const [p1, p2] = stockProductIds;
+    const soA = await call("POST", "/sales-orders", {
+      customerId,
+      warehouseId,
+      lines: [
+        { productId: p1, quantity: 1, unitPrice: 1 },
+        { productId: p2, quantity: 1, unitPrice: 1 },
+      ],
+    }, token);
+    const soB = await call("POST", "/sales-orders", {
+      customerId,
+      warehouseId,
+      lines: [
+        { productId: p2, quantity: 1, unitPrice: 1 },
+        { productId: p1, quantity: 1, unitPrice: 1 },
+      ],
+    }, token);
+    expect(soA.status).toBe(201);
+    expect(soB.status).toBe(201);
+    await call("POST", `/sales-orders/${soA.json.id}/confirm`, {}, token);
+    await call("POST", `/sales-orders/${soB.json.id}/confirm`, {}, token);
+
+    const linesOf = (so: Json) =>
+      (so.items as unknown as { id: string }[]).map((item) => ({ soItemId: item.id, quantity: 1 }));
+
+    const [a, b] = await Promise.all([
+      call("POST", `/sales-orders/${soA.json.id}/dispatch`, { idempotencyKey: `lock-a-${Date.now()}`, lines: linesOf(soA.json) }, token),
+      call("POST", `/sales-orders/${soB.json.id}/dispatch`, { idempotencyKey: `lock-b-${Date.now()}`, lines: linesOf(soB.json) }, token),
+    ]);
+    expect(a.status).not.toBe(500);
+    expect(b.status).not.toBe(500);
+    expect([a.status, b.status].every((status) => status === 201 || (status >= 400 && status < 500))).toBe(true);
+  });
+});
+
+export {};
