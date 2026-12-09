@@ -28,6 +28,7 @@ import { TransferDetail } from "@/components/inventory/transfer-detail";
 import { CountSheet } from "@/components/inventory/count-sheet";
 import { SalesOrderDetail } from "@/components/sales/sales-order-detail";
 import { SalesOrdersPage } from "@/components/sales/sales-api";
+import { SalesOrderFormRoute } from "@/components/sales/sales-order-form";
 import { QuotationDetailRoute, QuotationsPage } from "@/components/sales/quotations-page";
 import { InvoiceDetail } from "@/components/sales/invoice-detail";
 import { UsersRolesPage } from "@/components/access/users-roles-page";
@@ -79,6 +80,7 @@ function customScreen(
   if (path === "payments") return <PaymentsPage />;
   if (path.startsWith("reports/")) return <ReportsRoute path={path} />;
   if (path === "sales-orders") return <SalesOrdersPage />;
+  if (path === "sales-orders/new") return <SalesOrderFormRoute />;
   if (path === "quotations") return <QuotationsPage />;
   if (path === "users") return <UsersRolesPage />;
   if (path === "goods-receipts") return <GoodsReceiptsPage />;

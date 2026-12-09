@@ -31,6 +31,7 @@ export function SalesOrdersPage() {
 }
 
 function ApiSalesList({ data }: { data: SalesOrders }) {
+  const { can } = useSession();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
 
@@ -76,6 +77,12 @@ function ApiSalesList({ data }: { data: SalesOrders }) {
         </h1>
         <p className="mt-1 text-[12.5px] font-medium text-ink-3">Confirmed demand, fulfillment and dispatch.</p>
       </header>
+
+      {can("sales_order.create") ? (
+        <div className="flex justify-end">
+          <Link href="/sales-orders/new" className="btn-primary">New sales order</Link>
+        </div>
+      ) : null}
 
       <section aria-label="Sales orders summary" className="grid gap-4 sm:grid-cols-3">
         {[
