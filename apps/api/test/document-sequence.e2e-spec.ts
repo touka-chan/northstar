@@ -13,6 +13,10 @@ const TYPES: [string, string][] = [
   ["PO", "PurchaseOrder"],
   ["GR", "GoodsReceipt"],
   ["SO", "SalesOrder"],
+  ["SD", "SalesDispatch"],
+  ["INV", "Invoice"],
+  ["TRF", "Transfer"],
+  ["CNT", "StockCount"],
 ];
 
 describe("document sequence invariant (e2e)", () => {
