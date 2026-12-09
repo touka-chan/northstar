@@ -6,6 +6,7 @@ import { BranchScopeService } from "../common/common.module";
 import { assertActive } from "../common/active";
 import { withNumberRetry } from "../common/document-number";
 import { lockNumberSequence } from "../common/number-lock";
+import { nextDocumentNumber } from "../common/document-sequence";
 import type { AuthUser } from "../common/auth-user";
 import { CreatePurchaseOrderDto, PoQueryDto, PostReceiptDto, ReceiptQueryDto } from "./dto/purchasing.dto";
 
@@ -228,15 +229,8 @@ export class PurchasingService {
 
     const po = await withNumberRetry(() =>
       this.prisma.$transaction(async (tx) => {
-        await lockNumberSequence(tx, `PO:${actor.companyId}`);
-        const last = await tx.purchaseOrder.findFirst({
-        where: { companyId: actor.companyId },
-        orderBy: { number: "desc" },
-        select: { number: true },
-      });
-      const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
-      const number = `PO-2026-${String(next).padStart(4, "0")}`;
-      return tx.purchaseOrder.create({
+        const number = await nextDocumentNumber(tx, actor.companyId, "PO", "PO", new Date());
+        return tx.purchaseOrder.create({
         data: {
           companyId: actor.companyId,
           supplierId: dto.supplierId,
@@ -388,14 +382,7 @@ export class PurchasingService {
           }
         }
 
-        await lockNumberSequence(tx, `GR:${actor.companyId}`);
-        const lastReceipt = await tx.goodsReceipt.findFirst({
-          where: { companyId: actor.companyId },
-          orderBy: { number: "desc" },
-          select: { number: true },
-        });
-        const nextReceipt = lastReceipt ? Number(lastReceipt.number.split("-").pop()) + 1 : 1;
-        const receiptNumber = `GR-2026-${String(nextReceipt).padStart(4, "0")}`;
+        const receiptNumber = await nextDocumentNumber(tx, actor.companyId, "GR", "GR", new Date());
 
         const receipt = await tx.goodsReceipt.create({
           data: {

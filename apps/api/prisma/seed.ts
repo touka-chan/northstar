@@ -552,7 +552,7 @@ async function main() {
   // DocumentSequence is a counter, not a document: it was reset above, so
   // rebuild it from the explicit numbers the seed inserted. Without this the
   // counter falls behind and a number could be reissued.
-  for (const [docType, table] of [["QT", "Quotation"], ["PAY", "Payment"]] as const) {
+  for (const [docType, table] of [["QT", "Quotation"], ["PAY", "Payment"], ["PO", "PurchaseOrder"], ["GR", "GoodsReceipt"], ["SO", "SalesOrder"]] as const) {
     await prisma.$executeRawUnsafe(`
       INSERT INTO "DocumentSequence" ("id","companyId","docType","year","lastValue")
       SELECT gen_random_uuid()::text, s."companyId", '${docType}', s.y, s.maxv

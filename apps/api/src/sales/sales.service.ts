@@ -6,6 +6,7 @@ import { BranchScopeService } from "../common/common.module";
 import { assertActive } from "../common/active";
 import { withNumberRetry } from "../common/document-number";
 import { lockNumberSequence } from "../common/number-lock";
+import { nextDocumentNumber } from "../common/document-sequence";
 import type { AuthUser } from "../common/auth-user";
 import { DispatchDto, CreateSalesOrderDto, SoQueryDto } from "./dto/sales.dto";
 
@@ -122,15 +123,8 @@ export class SalesService {
 
     const order = await withNumberRetry(() =>
       this.prisma.$transaction(async (tx) => {
-        await lockNumberSequence(tx, `SO:${actor.companyId}`);
-        const last = await tx.salesOrder.findFirst({
-        where: { companyId: actor.companyId },
-        orderBy: { number: "desc" },
-        select: { number: true },
-      });
-      const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
-      const number = `SO-2026-${String(next).padStart(4, "0")}`;
-      return tx.salesOrder.create({
+        const number = await nextDocumentNumber(tx, actor.companyId, "SO", "SO", new Date());
+        return tx.salesOrder.create({
         data: {
           companyId: actor.companyId,
           customerId: dto.customerId,
