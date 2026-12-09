@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/lib/api";
-import { salesApi, type ApiSalesOrder, type DispatchLineInput } from "@/lib/sales-api";
-import { useSession } from "@/components/session-provider";
+import { salesApi, type ApiSalesOrder, type DispatchLineInput } from "@/lib/sales-api";import { useSession } from "@/components/session-provider";
 import { MODULE_BY_PATH } from "@/lib/modules";
 import { ModulePage } from "@/components/module/module-page";
 import { RecordMissing } from "@/components/module/record-missing";
@@ -161,12 +160,35 @@ export function ApiSalesOrderDetail({ number }: { number: string }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState<string>();
   const order = data.orders.find((entry) => entry.number === number);
 
   if (data.loading && !order) return <SkeletonTable />;
   if (!order) return <RecordMissing backHref="/sales-orders" backLabel="Back to Sales Orders" />;
 
   const mayDispatch = can("sales_order.dispatch") && ["Confirmed", "Partially Fulfilled"].includes(order.status);
+  const mayConfirm = can("sales_order.create") && order.status === "Draft";
+  const mayCancel = can("sales_order.create") && ["Draft", "Confirmed", "Partially Fulfilled"].includes(order.status);
+
+  async function runAction(action: "confirm" | "cancel") {
+    if (!data.token || !order) return;
+    setActionBusy(true);
+    setActionError(undefined);
+    try {
+      if (action === "confirm") await salesApi.confirm(data.token, order.id);
+      else await salesApi.cancel(data.token, order.id);
+      toast({
+        title: `${order.number} ${action === "confirm" ? "confirmed" : "cancelled"}`,
+        description: "Saved to the Northstar API.",
+      });
+      data.reload();
+    } catch (cause) {
+      setActionError(cause instanceof ApiError ? cause.message : "Could not update the order.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
 
   function openDispatch() {
     if (!order) return;
@@ -229,6 +251,13 @@ export function ApiSalesOrderDetail({ number }: { number: string }) {
           </div>
           <p className="mt-1 text-[12.5px] font-medium text-ink-3">{order.customer.name} · dispatch from {order.warehouse.code}</p>
         </div>
+        {actionError ? <p role="alert" className="w-full text-right text-[11.5px] font-semibold text-danger">{actionError}</p> : null}
+        {mayConfirm ? <Button onClick={() => void runAction("confirm")} disabled={actionBusy}>Confirm order</Button> : null}
+        {mayCancel ? (
+          <Button variant="secondary" className="text-danger" onClick={() => void runAction("cancel")} disabled={actionBusy}>
+            Cancel
+          </Button>
+        ) : null}
         {mayDispatch ? <Button onClick={openDispatch}>Dispatch goods</Button> : null}
       </header>
 

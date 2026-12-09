@@ -45,6 +45,18 @@ export interface DispatchResult {
 
 export const salesApi = {
   orders: (token: string) => apiFetch<ApiSoList>("/sales-orders?pageSize=100", { token }),
+  createOrder: (
+    token: string,
+    input: {
+      customerId: string;
+      warehouseId: string;
+      lines: { productId: string; quantity: number; unitPrice: number }[];
+    }
+  ) => apiFetch<ApiSalesOrder>("/sales-orders", { method: "POST", body: input, token }),
+  confirm: (token: string, id: string) =>
+    apiFetch<ApiSalesOrder>(`/sales-orders/${id}/confirm`, { method: "POST", token }),
+  cancel: (token: string, id: string) =>
+    apiFetch<ApiSalesOrder>(`/sales-orders/${id}/cancel`, { method: "POST", token }),
   dispatch: (token: string, id: string, lines: DispatchLineInput[], idempotencyKey: string) =>
     apiFetch<DispatchResult>(`/sales-orders/${id}/dispatch`, {
       method: "POST",
