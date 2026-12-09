@@ -36,9 +36,23 @@ npm run typecheck
   - reports with summary figures and CSV export;
   - audit log (read-only) and a signed-out page.
 - **App-level states** — `loading.tsx` skeletons, `error.tsx`, `not-found.tsx`.
+- **Auth screens** — `/login` and `/forgot-password`, branded with the logo.
+  When the API (`apps/api`) is running, sign-in is real (JWT session, role,
+  permissions and branch scope come from the API); when it is unreachable,
+  the console falls back to the local demo role model.
 
 All data is synthetic demo data. Approvals, forms and settings are in-memory
-only until the NestJS API is connected.
+only until every module is wired to the NestJS API.
+
+## Connect to the API
+
+```bash
+# apps/api must be running on http://localhost:3001
+copy .env.example .env.local   # optional; the default URL is localhost:3001/api
+```
+
+Sign in with a seeded account, e.g. `paolo.lim@northstar.ph` /
+`Northstar123!`. See `apps/api/README.md` for the full list.
 
 ## Structure
 

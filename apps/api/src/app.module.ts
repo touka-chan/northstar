@@ -9,6 +9,16 @@ import { AuditModule } from "./audit/audit.module";
 import { AuthModule } from "./auth/auth.module";
 import { OrgModule } from "./org/org.module";
 import { UsersModule } from "./users/users.module";
+import { CatalogModule } from "./catalog/catalog.module";
+import { PartiesModule } from "./parties/parties.module";
+import { HrModule } from "./hr/hr.module";
+import { InventoryModule } from "./inventory/inventory.module";
+import { PurchasingModule } from "./purchasing/purchasing.module";
+import { SalesModule } from "./sales/sales.module";
+import { FinanceModule } from "./finance/finance.module";
+import { StockModule } from "./stock/stock.module";
+import { ReportsModule } from "./reports/reports.module";
+import { QuotationsModule } from "./quotations/quotations.module";
 import { HealthController } from "./health/health.controller";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
@@ -36,6 +46,16 @@ import { PermissionsGuard } from "./common/guards/permissions.guard";
     AuthModule,
     OrgModule,
     UsersModule,
+    CatalogModule,
+    PartiesModule,
+    HrModule,
+    InventoryModule,
+    PurchasingModule,
+    SalesModule,
+    FinanceModule,
+    StockModule,
+    ReportsModule,
+    QuotationsModule,
   ],
   controllers: [HealthController],
   providers: [

@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { useScope } from "@/components/scope-provider";
+import { useSession } from "@/components/session-provider";
+import { ApiTransferDetail } from "./transfers-api";
 import { branchOf } from "@/lib/scope";
 import { IconArrowLeft } from "@/components/ui/icons";
 import { RecordMissing } from "@/components/module/record-missing";
@@ -47,6 +49,12 @@ const COPY: Record<Action, { title: string; description: string; confirm: string
 };
 
 export function TransferDetail({ no }: { no: string }) {
+  const { apiUser, token } = useSession();
+  if (apiUser && token) return <ApiTransferDetail number={no} />;
+  return <DemoTransferDetail no={no} />;
+}
+
+function DemoTransferDetail({ no }: { no: string }) {
   const doc = findTransfer(no);
   const { toast } = useToast();
   const { inScope } = useScope();

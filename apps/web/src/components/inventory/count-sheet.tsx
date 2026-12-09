@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { useSession } from "@/components/session-provider";
 import { useScope } from "@/components/scope-provider";
+import { ApiCountSheet } from "./counts-api";
 import { branchOf } from "@/lib/scope";
 import { IconArrowLeft } from "@/components/ui/icons";
 import { RecordMissing } from "@/components/module/record-missing";
@@ -49,6 +50,12 @@ const COPY: Record<Action, { title: string; description: string; confirm: string
 };
 
 export function CountSheet({ no }: { no: string }) {
+  const { apiUser, token } = useSession();
+  if (apiUser && token) return <ApiCountSheet number={no} />;
+  return <DemoCountSheet no={no} />;
+}
+
+function DemoCountSheet({ no }: { no: string }) {
   const doc = findCount(no);
   const { toast } = useToast();
   const { can } = useSession();

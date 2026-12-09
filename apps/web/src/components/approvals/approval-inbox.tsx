@@ -11,6 +11,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { useSession } from "@/components/session-provider";
 import { IconArrowUpRight, IconInbox } from "@/components/ui/icons";
+import { ApiApprovalInbox } from "./approval-inbox-api";
 
 const FILTERS = ["Pending", "Decided", "All"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -22,6 +23,12 @@ const DOC_HREF: Record<ApprovalRequest["kind"], string> = {
 };
 
 export function ApprovalInbox() {
+  const { apiUser, token } = useSession();
+  if (apiUser && token) return <ApiApprovalInbox />;
+  return <DemoApprovalInbox />;
+}
+
+function DemoApprovalInbox() {
   const { toast } = useToast();
   const { can } = useSession();
   const canDecide = can("approval.decide");

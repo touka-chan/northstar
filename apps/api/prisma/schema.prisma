@@ -24,6 +24,22 @@ model Company {
   users     User[]
   roles     Role[]
   employees Employee[]
+  categories Category[]
+  units      UnitOfMeasure[]
+  products   Product[]
+  suppliers  Supplier[]
+  customers  Customer[]
+  balances   InventoryBalance[]
+  movements  StockMovement[]
+  purchaseOrders PurchaseOrder[]
+  goodsReceipts  GoodsReceipt[]
+  salesOrders    SalesOrder[]
+  salesDispatches SalesDispatch[]
+  invoices       Invoice[]
+  payments       Payment[]
+  transfers      Transfer[]
+  stockCounts    StockCount[]
+  quotations     Quotation[]
 }
 
 model Branch {
@@ -41,6 +57,10 @@ model Branch {
   employees  Employee[]
   access     UserBranchAccess[]
   auditLogs  AuditLog[]
+  purchaseOrders PurchaseOrder[]
+  salesOrders    SalesOrder[]
+  invoices       Invoice[]
+  quotations     Quotation[]
 
   @@unique([companyId, code])
 }
@@ -56,8 +76,123 @@ model Warehouse {
   updatedAt DateTime @updatedAt
 
   branch Branch @relation(fields: [branchId], references: [id])
+  balances  InventoryBalance[]
+  movements StockMovement[]
+  purchaseOrders PurchaseOrder[]
+  goodsReceipts  GoodsReceipt[]
+  salesOrders    SalesOrder[]
+  salesDispatches SalesDispatch[]
+  transfersFrom  Transfer[] @relation("TransferFrom")
+  transfersTo    Transfer[] @relation("TransferTo")
+  stockCounts    StockCount[]
 }
 
+model Category {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  parentId  String?
+  status    String   @default("Active")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company  Company    @relation(fields: [companyId], references: [id])
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+  products Product[]
+
+  @@unique([companyId, name])
+}
+
+model UnitOfMeasure {
+  id        String   @id @default(cuid())
+  companyId String
+  code      String
+  name      String
+  precision Int      @default(0)
+  status    String   @default("Active")
+  createdAt DateTime @default(now())
+
+  company  Company   @relation(fields: [companyId], references: [id])
+  products Product[]
+
+  @@unique([companyId, code])
+}
+
+model Product {
+  id           String   @id @default(cuid())
+  companyId    String
+  sku          String
+  name         String
+  description  String?
+  categoryId   String?
+  uomId        String?
+  sellingPrice Decimal  @default(0) @db.Decimal(12, 2)
+  purchaseCost Decimal? @db.Decimal(12, 2)
+  reorderLevel Int      @default(0)
+  status       String   @default("Active")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company  Company        @relation(fields: [companyId], references: [id])
+  category Category?      @relation(fields: [categoryId], references: [id])
+  uom      UnitOfMeasure? @relation(fields: [uomId], references: [id])
+  balances  InventoryBalance[]
+  movements StockMovement[]
+  poItems      PurchaseOrderItem[]
+  receiptItems GoodsReceiptItem[]
+  salesOrderItems SalesOrderItem[]
+  transferItems   TransferItem[]
+  countItems      StockCountItem[]
+  quotationItems  QuotationItem[]
+
+  @@unique([companyId, sku])
+  @@index([companyId, status])
+}
+
+model Supplier {
+  id            String   @id @default(cuid())
+  companyId     String
+  code          String
+  name          String
+  contactPerson String?
+  phone         String?
+  email         String?
+  address       String?
+  terms         String?
+  status        String   @default("Active")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+  purchaseOrders PurchaseOrder[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+}
+
+model Customer {
+  id            String   @id @default(cuid())
+  companyId     String
+  code          String
+  name          String
+  contactPerson String?
+  phone         String?
+  email         String?
+  address       String?
+  terms         String?
+  status        String   @default("Active")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+  salesOrders SalesOrder[]
+  invoices    Invoice[]
+  quotations  Quotation[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+}
 model User {
   id           String    @id @default(cuid())
   companyId    String
@@ -75,6 +210,17 @@ model User {
   sessions      Session[]
   resetTokens   PasswordResetToken[]
   auditEvents   AuditLog[]           @relation("AuditActor")
+  movements     StockMovement[]      @relation("MovementActor")
+  requestedPurchaseOrders PurchaseOrder[] @relation("PoRequester")
+  approvedPurchaseOrders  PurchaseOrder[] @relation("PoApprover")
+  goodsReceipts           GoodsReceipt[]
+  requestedSalesOrders    SalesOrder[]    @relation("SoRequester")
+  salesDispatches         SalesDispatch[]
+  recordedPayments        Payment[]
+  requestedTransfers      Transfer[]      @relation("TransferRequester")
+  approvedTransfers       Transfer[]      @relation("TransferApprover")
+  countedStockCounts      StockCount[]    @relation("CountCounter")
+  approvedStockCounts     StockCount[]    @relation("CountApprover")
 }
 
 model Role {
@@ -195,4 +341,344 @@ model AuditLog {
   @@index([createdAt])
   @@index([actorId])
   @@index([branchId])
+}
+
+model InventoryBalance {
+  id          String   @id @default(cuid())
+  companyId   String
+  productId   String
+  warehouseId String
+  onHand      Int      @default(0)
+  reserved    Int      @default(0)
+  inTransit   Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  company   Company   @relation(fields: [companyId], references: [id])
+  product   Product   @relation(fields: [productId], references: [id])
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+
+  @@unique([productId, warehouseId])
+  @@index([companyId, warehouseId])
+}
+
+model StockMovement {
+  id             String   @id @default(cuid())
+  companyId      String
+  productId      String
+  warehouseId    String
+  movementType   String
+  quantity       Int
+  sourceType     String
+  sourceId       String?
+  reference      String?
+  reason         String?
+  idempotencyKey String?  @unique
+  actorId        String?
+  postedAt       DateTime @default(now())
+  balanceAfter   Int
+
+  company   Company   @relation(fields: [companyId], references: [id])
+  product   Product   @relation(fields: [productId], references: [id])
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  actor     User?     @relation("MovementActor", fields: [actorId], references: [id])
+
+  @@index([companyId, postedAt])
+  @@index([productId, warehouseId])
+}
+
+model PurchaseOrder {
+  id            String    @id @default(cuid())
+  companyId     String
+  supplierId    String
+  branchId      String
+  warehouseId   String
+  number        String
+  status        String    @default("Draft")
+  requestedById String?
+  approvedById  String?
+  approvedAt    DateTime?
+  expectedDate  DateTime?
+  terms         String?
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  company     Company             @relation(fields: [companyId], references: [id])
+  supplier    Supplier            @relation(fields: [supplierId], references: [id])
+  branch      Branch              @relation(fields: [branchId], references: [id])
+  warehouse   Warehouse           @relation(fields: [warehouseId], references: [id])
+  requestedBy User?               @relation("PoRequester", fields: [requestedById], references: [id])
+  approvedBy  User?               @relation("PoApprover", fields: [approvedById], references: [id])
+  items       PurchaseOrderItem[]
+  receipts    GoodsReceipt[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status])
+}
+
+model PurchaseOrderItem {
+  id               String  @id @default(cuid())
+  purchaseOrderId  String
+  productId        String
+  quantityOrdered  Int
+  quantityReceived Int     @default(0)
+  unitCost         Decimal @db.Decimal(12, 2)
+
+  purchaseOrder PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product       Product            @relation(fields: [productId], references: [id])
+  receiptItems  GoodsReceiptItem[]
+
+  @@index([purchaseOrderId])
+}
+
+model GoodsReceipt {
+  id              String   @id @default(cuid())
+  companyId       String
+  purchaseOrderId String
+  warehouseId     String
+  number          String
+  status          String   @default("Posted")
+  receivedById    String?
+  idempotencyKey  String?  @unique
+  notes           String?
+  postedAt        DateTime @default(now())
+
+  company       Company           @relation(fields: [companyId], references: [id])
+  purchaseOrder PurchaseOrder     @relation(fields: [purchaseOrderId], references: [id])
+  warehouse     Warehouse         @relation(fields: [warehouseId], references: [id])
+  receivedBy    User?             @relation(fields: [receivedById], references: [id])
+  items         GoodsReceiptItem[]
+
+  @@unique([companyId, number])
+  @@index([companyId, postedAt])
+}
+
+model GoodsReceiptItem {
+  id             String @id @default(cuid())
+  goodsReceiptId String
+  poItemId       String
+  productId      String
+  received       Int
+  accepted       Int
+  rejected       Int
+  damaged        Int
+
+  goodsReceipt GoodsReceipt      @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  poItem       PurchaseOrderItem @relation(fields: [poItemId], references: [id])
+  product      Product           @relation(fields: [productId], references: [id])
+}
+
+model SalesOrder {
+  id            String    @id @default(cuid())
+  companyId     String
+  customerId    String
+  branchId      String
+  warehouseId   String
+  number        String
+  status        String    @default("Draft")
+  invoiceNo     String?
+  requestedById String?
+  expectedDate  DateTime?
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  company     Company         @relation(fields: [companyId], references: [id])
+  customer    Customer        @relation(fields: [customerId], references: [id])
+  branch      Branch          @relation(fields: [branchId], references: [id])
+  warehouse   Warehouse       @relation(fields: [warehouseId], references: [id])
+  requestedBy User?           @relation("SoRequester", fields: [requestedById], references: [id])
+  items       SalesOrderItem[]
+  dispatches  SalesDispatch[]
+  invoice     Invoice?
+
+  @@unique([companyId, number])
+  @@index([companyId, status])
+}
+
+model SalesOrderItem {
+  id                String  @id @default(cuid())
+  salesOrderId      String
+  productId         String
+  quantity          Int
+  quantityFulfilled Int     @default(0)
+  unitPrice         Decimal @db.Decimal(12, 2)
+
+  salesOrder SalesOrder @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id])
+
+  @@index([salesOrderId])
+}
+
+model SalesDispatch {
+  id             String   @id @default(cuid())
+  companyId      String
+  salesOrderId   String
+  warehouseId    String
+  number         String
+  idempotencyKey String?  @unique
+  dispatchedById String?
+  postedAt       DateTime @default(now())
+
+  company      Company    @relation(fields: [companyId], references: [id])
+  salesOrder   SalesOrder @relation(fields: [salesOrderId], references: [id])
+  warehouse    Warehouse  @relation(fields: [warehouseId], references: [id])
+  dispatchedBy User?      @relation(fields: [dispatchedById], references: [id])
+
+  @@unique([companyId, number])
+  @@index([companyId, postedAt])
+}
+
+model Invoice {
+  id           String   @id @default(cuid())
+  companyId    String
+  customerId   String
+  salesOrderId String?  @unique
+  branchId     String
+  number       String
+  issueDate    DateTime
+  dueDate      DateTime
+  voided       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company    Company     @relation(fields: [companyId], references: [id])
+  customer   Customer    @relation(fields: [customerId], references: [id])
+  salesOrder SalesOrder? @relation(fields: [salesOrderId], references: [id])
+  branch     Branch      @relation(fields: [branchId], references: [id])
+  payments   Payment[]
+
+  @@unique([companyId, number])
+  @@index([companyId, branchId])
+}
+
+model Payment {
+  id             String   @id @default(cuid())
+  companyId      String
+  invoiceId      String
+  number         String
+  amount         Decimal  @db.Decimal(12, 2)
+  method         String
+  reference      String
+  status         String   @default("Posted")
+  paidAt         DateTime
+  recordedById   String?
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+
+  company    Company @relation(fields: [companyId], references: [id])
+  invoice    Invoice @relation(fields: [invoiceId], references: [id])
+  recordedBy User?   @relation(fields: [recordedById], references: [id])
+
+  @@unique([companyId, number])
+}
+
+model Transfer {
+  id              String   @id @default(cuid())
+  companyId       String
+  fromWarehouseId String
+  toWarehouseId   String
+  number          String
+  status          String   @default("Draft")
+  requestedById   String?
+  approvedById    String?
+  dispatchKey     String?  @unique
+  receiveKey      String?  @unique
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company       Company   @relation(fields: [companyId], references: [id])
+  fromWarehouse Warehouse @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
+  toWarehouse   Warehouse @relation("TransferTo", fields: [toWarehouseId], references: [id])
+  requestedBy   User?     @relation("TransferRequester", fields: [requestedById], references: [id])
+  approvedBy    User?     @relation("TransferApprover", fields: [approvedById], references: [id])
+  items         TransferItem[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status])
+}
+
+model TransferItem {
+  id                 String @id @default(cuid())
+  transferId         String
+  productId          String
+  quantityRequested  Int
+  quantityDispatched Int    @default(0)
+  quantityReceived   Int    @default(0)
+
+  transfer Transfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id])
+
+  @@index([transferId])
+}
+
+model StockCount {
+  id           String   @id @default(cuid())
+  companyId    String
+  warehouseId  String
+  number       String
+  status       String   @default("Draft")
+  countedById  String?
+  approvedById String?
+  postKey      String?  @unique
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company    Company          @relation(fields: [companyId], references: [id])
+  warehouse  Warehouse        @relation(fields: [warehouseId], references: [id])
+  countedBy  User?            @relation("CountCounter", fields: [countedById], references: [id])
+  approvedBy User?            @relation("CountApprover", fields: [approvedById], references: [id])
+  items      StockCountItem[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status])
+}
+
+model StockCountItem {
+  id              String @id @default(cuid())
+  stockCountId    String
+  productId       String
+  systemQuantity  Int
+  countedQuantity Int?
+
+  stockCount StockCount @relation(fields: [stockCountId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id])
+
+  @@index([stockCountId])
+}
+
+model Quotation {
+  id         String    @id @default(cuid())
+  companyId  String
+  customerId String
+  branchId   String
+  number     String
+  status     String    @default("Draft")
+  validUntil DateTime?
+  notes      String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  company  Company         @relation(fields: [companyId], references: [id])
+  customer Customer        @relation(fields: [customerId], references: [id])
+  branch   Branch          @relation(fields: [branchId], references: [id])
+  items    QuotationItem[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status])
+}
+
+model QuotationItem {
+  id          String  @id @default(cuid())
+  quotationId String
+  productId   String
+  quantity    Int
+  unitPrice   Decimal @db.Decimal(12, 2)
+
+  quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id])
+
+  @@index([quotationId])
 }

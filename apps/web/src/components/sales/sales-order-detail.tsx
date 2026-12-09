@@ -29,10 +29,17 @@ import { branchOf } from "@/lib/scope";
 import { IconArrowLeft } from "@/components/ui/icons";
 import { RecordMissing } from "@/components/module/record-missing";
 import { OutsideScope } from "@/components/module/outside-scope";
+import { ApiSalesOrderDetail } from "./sales-api";
 
 type Action = "confirm" | "cancel";
 
 export function SalesOrderDetail({ no }: { no: string }) {
+  const { apiUser, token } = useSession();
+  if (apiUser && token) return <ApiSalesOrderDetail number={no} />;
+  return <DemoSalesOrderDetail no={no} />;
+}
+
+function DemoSalesOrderDetail({ no }: { no: string }) {
   const doc = findSalesOrder(no);
   const { toast } = useToast();
   const { can } = useSession();

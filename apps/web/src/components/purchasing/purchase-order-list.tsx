@@ -16,6 +16,7 @@ import { ProgressBar } from "@/components/ui/progress";
 import { Select } from "@/components/ui/field";
 import { useSession } from "@/components/session-provider";
 import { useScope } from "@/components/scope-provider";
+import { ApiPurchaseOrderList } from "./purchasing-api";
 import {
   IconChevronDown,
   IconChevronUp,
@@ -42,6 +43,12 @@ const TABS: TabId[] = [
 const OPEN_STATUSES: PoStatus[] = ["Submitted", "Approved", "Partially Received", "Overdue"];
 
 export function PurchaseOrderList() {
+  const { apiUser, token } = useSession();
+  if (apiUser && token) return <ApiPurchaseOrderList />;
+  return <DemoPurchaseOrderList />;
+}
+
+function DemoPurchaseOrderList() {
   const { can } = useSession();
   const { inScope } = useScope();
   const [tab, setTab] = useState<TabId>("All");

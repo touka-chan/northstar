@@ -11,6 +11,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { useSession } from "@/components/session-provider";
 import { IconArrowLeft, IconCheck } from "@/components/ui/icons";
+import { ApiReceivingForm } from "./purchasing-api";
 
 const RECEIVABLE: PoDoc["status"][] = ["Approved", "Partially Received", "Overdue"];
 
@@ -24,6 +25,12 @@ interface Entry {
 const EMPTY: Entry = { received: "", accepted: "", rejected: "", damaged: "" };
 
 export function ReceivingForm({ initialPo }: { initialPo?: string }) {
+  const { apiUser, token } = useSession();
+  if (apiUser && token) return <ApiReceivingForm initialPo={initialPo} />;
+  return <DemoReceivingForm initialPo={initialPo} />;
+}
+
+function DemoReceivingForm({ initialPo }: { initialPo?: string }) {
   const receivable = poDocuments.filter((po) => RECEIVABLE.includes(po.status));
   const initialValid = initialPo && receivable.some((po) => po.no === initialPo);
   const [poNo, setPoNo] = useState(initialValid ? (initialPo as string) : "");
