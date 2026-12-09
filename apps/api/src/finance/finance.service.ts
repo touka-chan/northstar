@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
+import { withNumberRetry } from "../common/document-number";
 import type { AuthUser } from "../common/auth-user";
 import { InvoiceQueryDto, PaymentDto, PaymentQueryDto } from "./dto/finance.dto";
 
@@ -117,7 +118,7 @@ export class FinanceService {
     if (invoice.voided) throw new BadRequestException("Voided invoices cannot receive payments");
 
     try {
-      const result = await this.prisma.$transaction(async (tx) => {
+      const result = await withNumberRetry(() => this.prisma.$transaction(async (tx) => {
         if (dto.idempotencyKey) {
           const existing = await tx.payment.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
           if (existing) return { payment: existing, duplicate: true };
@@ -160,7 +161,7 @@ export class FinanceService {
           },
         });
         return { payment, duplicate: false };
-      });
+      }));
 
       if (!result.duplicate) {
         await this.audit.log({
