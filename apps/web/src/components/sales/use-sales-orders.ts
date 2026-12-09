@@ -10,12 +10,15 @@ export function useSalesOrders() {
   const { apiUser, token } = useSession();
   const apiMode = Boolean(apiUser && token);
   const [orders, setOrders] = useState<ApiSalesOrder[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
-    if (!apiMode || !token) return;
+    if (!apiMode || !token) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setError(null);
