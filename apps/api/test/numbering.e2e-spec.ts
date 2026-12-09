@@ -83,6 +83,47 @@ describe("Numbering and lock order (e2e)", () => {
     expect(new Set(numbers).size).toBe(numbers.length);
   });
 
+  it("15 parallel purchase orders all return 201 with unique numbers", async () => {
+    const suppliers = await call("GET", "/suppliers", undefined, token);
+    const supplierId = (suppliers.json as unknown as { id: string }[])[0].id;
+    const payload = {
+      supplierId,
+      warehouseId,
+      lines: [{ productId: stockProductIds[0], quantity: 1, unitCost: 1 }],
+    };
+    const results = await Promise.all(Array.from({ length: 15 }, () => call("POST", "/purchase-orders", payload, token)));
+    const statuses = results.map((result) => result.status);
+    expect(statuses).toEqual(Array(15).fill(201));
+    const numbers = results.map((result) => result.json.number as string);
+    expect(new Set(numbers).size).toBe(numbers.length);
+  });
+
+  it("15 parallel goods receipts on one PO all return 201 with unique numbers", async () => {
+    const suppliers = await call("GET", "/suppliers", undefined, token);
+    const supplierId = (suppliers.json as unknown as { id: string }[])[0].id;
+    const po = await call("POST", "/purchase-orders", {
+      supplierId,
+      warehouseId,
+      lines: [{ productId: stockProductIds[0], quantity: 15, unitCost: 1 }],
+    }, token);
+    await call("POST", `/purchase-orders/${po.json.id}/submit`, {}, token);
+    const approver = (await call("POST", "/auth/login", { email: "ben.tan@northstar.ph", password: "Northstar123!" })).json.accessToken as string;
+    await call("POST", `/purchase-orders/${po.json.id}/approve`, {}, approver);
+    const itemId = (po.json.items as unknown as { id: string }[])[0].id;
+
+    const results = await Promise.all(
+      Array.from({ length: 15 }, () =>
+        call("POST", `/purchase-orders/${po.json.id}/receipts`, {
+          lines: [{ poItemId: itemId, received: 1, accepted: 1, rejected: 0, damaged: 0 }],
+        }, token)
+      )
+    );
+    const statuses = results.map((result) => result.status);
+    expect(statuses).toEqual(Array(15).fill(201));
+    const numbers = results.map((result) => result.json.number as string);
+    expect(new Set(numbers).size).toBe(numbers.length);
+  });
+
   it("opposite item order across two dispatches does not 500", async () => {
     const [p1, p2] = stockProductIds;
     const soA = await call("POST", "/sales-orders", {
