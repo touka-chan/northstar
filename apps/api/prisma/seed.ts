@@ -158,6 +158,7 @@ async function main() {
   await prisma.branch.deleteMany();
   await prisma.role.deleteMany();
   await prisma.permission.deleteMany();
+  await prisma.documentSequence.deleteMany();
   await prisma.company.deleteMany();
 
   const company = await prisma.company.create({
@@ -546,6 +547,22 @@ async function main() {
         },
       },
     });
+  }
+
+  // DocumentSequence is a counter, not a document: it was reset above, so
+  // rebuild it from the explicit numbers the seed inserted. Without this the
+  // counter falls behind and a number could be reissued.
+  for (const [docType, table] of [["QT", "Quotation"], ["PAY", "Payment"]] as const) {
+    await prisma.$executeRawUnsafe(`
+      INSERT INTO "DocumentSequence" ("id","companyId","docType","year","lastValue")
+      SELECT gen_random_uuid()::text, s."companyId", '${docType}', s.y, s.maxv
+      FROM (
+        SELECT "companyId", CAST(split_part("number", '-', 2) AS INTEGER) AS y,
+               MAX(CAST(split_part("number", '-', 3) AS INTEGER)) AS maxv
+        FROM "${table}" WHERE "number" ~ '^${docType}-[0-9]{4}-[0-9]+$'
+        GROUP BY "companyId", CAST(split_part("number", '-', 2) AS INTEGER)
+      ) s
+    `);
   }
 
   await prisma.auditLog.create({

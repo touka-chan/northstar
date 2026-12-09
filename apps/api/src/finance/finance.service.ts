@@ -4,7 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { withNumberRetry } from "../common/document-number";
-import { lockNumberSequence } from "../common/number-lock";
+import { nextDocumentNumber } from "../common/document-sequence";
 import type { AuthUser } from "../common/auth-user";
 import { InvoiceQueryDto, PaymentDto, PaymentQueryDto } from "./dto/finance.dto";
 
@@ -120,7 +120,6 @@ export class FinanceService {
 
     try {
       const result = await withNumberRetry(() => this.prisma.$transaction(async (tx) => {
-        await lockNumberSequence(tx, `PAY:${actor.companyId}`);
         if (dto.idempotencyKey) {
           const existing = await tx.payment.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
           if (existing) return { payment: existing, duplicate: true };
@@ -140,13 +139,7 @@ export class FinanceService {
           throw new BadRequestException(`Payment exceeds the balance (${(total - paid).toFixed(2)})`);
         }
 
-        const last = await tx.payment.findFirst({
-          where: { companyId: actor.companyId },
-          orderBy: { number: "desc" },
-          select: { number: true },
-        });
-        const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
-        const number = `PAY-2026-${String(next).padStart(4, "0")}`;
+        const number = await nextDocumentNumber(tx, actor.companyId, "PAY", "PAY", new Date());
 
         const payment = await tx.payment.create({
           data: {
