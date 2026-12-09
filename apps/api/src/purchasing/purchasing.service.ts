@@ -388,6 +388,7 @@ export class PurchasingService {
           }
         }
 
+        await lockNumberSequence(tx, `GR:${actor.companyId}`);
         const lastReceipt = await tx.goodsReceipt.findFirst({
           where: { companyId: actor.companyId },
           orderBy: { number: "desc" },
