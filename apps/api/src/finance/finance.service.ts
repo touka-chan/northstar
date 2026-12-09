@@ -4,6 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { withNumberRetry } from "../common/document-number";
+import { lockNumberSequence } from "../common/number-lock";
 import type { AuthUser } from "../common/auth-user";
 import { InvoiceQueryDto, PaymentDto, PaymentQueryDto } from "./dto/finance.dto";
 
@@ -119,6 +120,7 @@ export class FinanceService {
 
     try {
       const result = await withNumberRetry(() => this.prisma.$transaction(async (tx) => {
+        await lockNumberSequence(tx, `PAY:${actor.companyId}`);
         if (dto.idempotencyKey) {
           const existing = await tx.payment.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
           if (existing) return { payment: existing, duplicate: true };
