@@ -382,14 +382,7 @@ export class PurchasingService {
           }
         }
 
-        await lockNumberSequence(tx, `GR:${actor.companyId}`);
-        const lastReceipt = await tx.goodsReceipt.findFirst({
-          where: { companyId: actor.companyId },
-          orderBy: { number: "desc" },
-          select: { number: true },
-        });
-        const nextReceipt = lastReceipt ? Number(lastReceipt.number.split("-").pop()) + 1 : 1;
-        const receiptNumber = `GR-2026-${String(nextReceipt).padStart(4, "0")}`;
+        const receiptNumber = await nextDocumentNumber(tx, actor.companyId, "GR", "GR", new Date());
 
         const receipt = await tx.goodsReceipt.create({
           data: {
