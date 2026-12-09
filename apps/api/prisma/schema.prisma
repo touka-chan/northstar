@@ -682,3 +682,13 @@ model QuotationItem {
 
   @@index([quotationId])
 }
+
+model DocumentSequence {
+  id        String @id @default(cuid())
+  companyId String
+  docType   String
+  year      Int
+  lastValue Int
+
+  @@unique([companyId, docType, year])
+}
