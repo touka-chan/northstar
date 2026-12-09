@@ -229,15 +229,8 @@ export class PurchasingService {
 
     const po = await withNumberRetry(() =>
       this.prisma.$transaction(async (tx) => {
-        await lockNumberSequence(tx, `PO:${actor.companyId}`);
-        const last = await tx.purchaseOrder.findFirst({
-        where: { companyId: actor.companyId },
-        orderBy: { number: "desc" },
-        select: { number: true },
-      });
-      const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
-      const number = `PO-2026-${String(next).padStart(4, "0")}`;
-      return tx.purchaseOrder.create({
+        const number = await nextDocumentNumber(tx, actor.companyId, "PO", "PO", new Date());
+        return tx.purchaseOrder.create({
         data: {
           companyId: actor.companyId,
           supplierId: dto.supplierId,
