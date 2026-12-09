@@ -66,17 +66,21 @@ describe("Numbering and lock order (e2e)", () => {
     expect(new Set(numbers).size).toBe(numbers.length);
   });
 
-  it("concurrent payments on different invoices get two different numbers", async () => {
+  it("15 parallel payments on one invoice all return 201 with unique numbers", async () => {
     const invoices = await call("GET", "/invoices", undefined, token);
-    const open = (invoices.json.items as unknown as { id: string; balance: number }[]).filter((entry) => entry.balance >= 1).slice(0, 2);
-    expect(open.length).toBe(2);
+    const target = (invoices.json.items as unknown as { id: string; balance: number }[]).find((entry) => entry.balance >= 20);
+    expect(target).toBeTruthy();
 
-    const [a, b] = await Promise.all([
-      call("POST", `/invoices/${open[0].id}/payments`, { amount: 1, method: "Cash", reference: "CONC-1" }, token),
-      call("POST", `/invoices/${open[1].id}/payments`, { amount: 1, method: "Cash", reference: "CONC-2" }, token),
-    ]);
-    expect([a.status, b.status]).toEqual([201, 201]);
-    expect((a.json.payment as { number: string }).number).not.toBe((b.json.payment as { number: string }).number);
+    const results = await Promise.all(
+      Array.from({ length: 15 }, (_, index) =>
+        call("POST", `/invoices/${target!.id}/payments`, { amount: 1, method: "Cash", reference: `CONC-${index}` }, token)
+      )
+    );
+    const statuses = results.map((result) => result.status);
+    expect(statuses).toEqual(Array(15).fill(201));
+
+    const numbers = results.map((result) => (result.json.payment as { number: string }).number);
+    expect(new Set(numbers).size).toBe(numbers.length);
   });
 
   it("opposite item order across two dispatches does not 500", async () => {
