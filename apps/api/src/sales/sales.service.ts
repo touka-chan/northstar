@@ -280,14 +280,7 @@ export class SalesService {
           }
         }
 
-        await lockNumberSequence(tx, `SD:${actor.companyId}`);
-        const last = await tx.salesDispatch.findFirst({
-          where: { companyId: actor.companyId },
-          orderBy: { number: "desc" },
-          select: { number: true },
-        });
-        const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
-        const dispatchNumber = `SD-2026-${String(next).padStart(4, "0")}`;
+        const dispatchNumber = await nextDocumentNumber(tx, actor.companyId, "SD", "SD", new Date());
 
         const dispatch = await tx.salesDispatch.create({
           data: {
