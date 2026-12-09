@@ -4,6 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { assertActive } from "../common/active";
+import { withNumberRetry } from "../common/document-number";
 import type { AuthUser } from "../common/auth-user";
 import { CreateQuotationDto, QuotationQueryDto, UpdateQuotationStatusDto } from "./dto/quotation.dto";
 
@@ -96,10 +97,12 @@ export class QuotationsService {
       orderBy: { number: "desc" },
       select: { number: true },
     });
-    const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
-    const number = `QT-2026-${String(next).padStart(4, "0")}`;
+    let next = last ? Number(last.number.split("-").pop()) + 1 : 1;
+    let number = `QT-2026-${String(next).padStart(4, "0")}`;
 
-    const quotation = await this.prisma.quotation.create({
+    const quotation = await withNumberRetry(
+      () =>
+        this.prisma.quotation.create({
       data: {
         companyId: actor.companyId,
         customerId: dto.customerId,
@@ -117,7 +120,17 @@ export class QuotationsService {
         },
       },
       include: QUOTATION_INCLUDE,
-    });
+      }),
+      async () => {
+        const latest = await this.prisma.quotation.findFirst({
+          where: { companyId: actor.companyId },
+          orderBy: { number: "desc" },
+          select: { number: true },
+        });
+        next = latest ? Number(latest.number.split("-").pop()) + 1 : 1;
+        number = `QT-2026-${String(next).padStart(4, "0")}`;
+      }
+    );
     await this.audit.log({
       actorId: actor.id,
       branchId: dto.branchId,
