@@ -6,6 +6,7 @@ import { BranchScopeService } from "../common/common.module";
 import { assertActive } from "../common/active";
 import { withNumberRetry } from "../common/document-number";
 import { lockNumberSequence } from "../common/number-lock";
+import { nextDocumentNumber } from "../common/document-sequence";
 import type { AuthUser } from "../common/auth-user";
 import { CreatePurchaseOrderDto, PoQueryDto, PostReceiptDto, ReceiptQueryDto } from "./dto/purchasing.dto";
 
