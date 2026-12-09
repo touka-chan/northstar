@@ -53,18 +53,17 @@ describe("Numbering and lock order (e2e)", () => {
       .map((entry) => entry.product.id);
   });
 
-  it("concurrent quotation creation gets two different numbers", async () => {
+  it("15 parallel quotation creates all return 201 with unique numbers", async () => {
     const payload = {
       customerId,
       branchId,
       lines: [{ productId: stockProductIds[0], quantity: 1, unitPrice: 1 }],
     };
-    const [a, b] = await Promise.all([
-      call("POST", "/quotations", payload, token),
-      call("POST", "/quotations", payload, token),
-    ]);
-    expect([a.status, b.status]).toEqual([201, 201]);
-    expect(a.json.number).not.toBe(b.json.number);
+    const results = await Promise.all(Array.from({ length: 15 }, () => call("POST", "/quotations", payload, token)));
+    const statuses = results.map((result) => result.status);
+    expect(statuses).toEqual(Array(15).fill(201));
+    const numbers = results.map((result) => result.json.number as string);
+    expect(new Set(numbers).size).toBe(numbers.length);
   });
 
   it("concurrent payments on different invoices get two different numbers", async () => {
