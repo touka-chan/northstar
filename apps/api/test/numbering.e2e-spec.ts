@@ -124,6 +124,19 @@ describe("Numbering and lock order (e2e)", () => {
     expect(new Set(numbers).size).toBe(numbers.length);
   });
 
+  it("15 parallel sales orders all return 201 with unique numbers", async () => {
+    const payload = {
+      customerId,
+      warehouseId,
+      lines: [{ productId: stockProductIds[0], quantity: 1, unitPrice: 1 }],
+    };
+    const results = await Promise.all(Array.from({ length: 15 }, () => call("POST", "/sales-orders", payload, token)));
+    const statuses = results.map((result) => result.status);
+    expect(statuses).toEqual(Array(15).fill(201));
+    const numbers = results.map((result) => result.json.number as string);
+    expect(new Set(numbers).size).toBe(numbers.length);
+  });
+
   it("opposite item order across two dispatches does not 500", async () => {
     const [p1, p2] = stockProductIds;
     const soA = await call("POST", "/sales-orders", {
