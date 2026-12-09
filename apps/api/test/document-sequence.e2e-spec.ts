@@ -10,6 +10,9 @@ const CONNECTION = process.env.TEST_DATABASE_URL ?? "postgresql://northstar:nort
 const TYPES: [string, string][] = [
   ["QT", "Quotation"],
   ["PAY", "Payment"],
+  ["PO", "PurchaseOrder"],
+  ["GR", "GoodsReceipt"],
+  ["SO", "SalesOrder"],
 ];
 
 describe("document sequence invariant (e2e)", () => {
