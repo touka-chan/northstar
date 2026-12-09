@@ -4,6 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { withNumberRetry } from "../common/document-number";
+import { nextDocumentNumber } from "../common/document-sequence";
 import { lockNumberSequence } from "../common/number-lock";
 import type { AuthUser } from "../common/auth-user";
 import { CreateCountDto, PostingKeyDto, SaveCountLinesDto } from "./dto/stock.dto";
@@ -85,14 +86,7 @@ export class CountsService {
 
     const count = await withNumberRetry(() =>
       this.prisma.$transaction(async (tx) => {
-        await lockNumberSequence(tx, `CNT:${actor.companyId}`);
-        const last = await tx.stockCount.findFirst({
-          where: { companyId: actor.companyId },
-          orderBy: { number: "desc" },
-          select: { number: true },
-        });
-        const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
-        const number = `CNT-2026-${String(next).padStart(4, "0")}`;
+        const number = await nextDocumentNumber(tx, actor.companyId, "CNT", "CNT", new Date());
         return tx.stockCount.create({
       data: {
         companyId: actor.companyId,
