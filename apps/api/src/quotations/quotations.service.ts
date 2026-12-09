@@ -5,7 +5,7 @@ import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { assertActive } from "../common/active";
 import { withNumberRetry } from "../common/document-number";
-import { lockNumberSequence } from "../common/number-lock";
+import { nextDocumentNumber } from "../common/document-sequence";
 import type { AuthUser } from "../common/auth-user";
 import { CreateQuotationDto, QuotationQueryDto, UpdateQuotationStatusDto } from "./dto/quotation.dto";
 
@@ -95,14 +95,7 @@ export class QuotationsService {
 
     const quotation = await withNumberRetry(() =>
       this.prisma.$transaction(async (tx) => {
-        await lockNumberSequence(tx, `QT:${actor.companyId}`);
-        const last = await tx.quotation.findFirst({
-          where: { companyId: actor.companyId },
-          orderBy: { number: "desc" },
-          select: { number: true },
-        });
-        const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
-        const number = `QT-2026-${String(next).padStart(4, "0")}`;
+        const number = await nextDocumentNumber(tx, actor.companyId, "QT", "QT", new Date());
         return tx.quotation.create({
       data: {
         companyId: actor.companyId,
