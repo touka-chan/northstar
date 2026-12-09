@@ -357,6 +357,7 @@ export class SalesService {
         let invoiceNumber: string | undefined;
         const existingInvoice = await tx.invoice.findUnique({ where: { salesOrderId: so.id } });
         if (!existingInvoice) {
+          await lockNumberSequence(tx, `INV:${actor.companyId}`);
           const lastInvoice = await tx.invoice.findFirst({
             where: { companyId: actor.companyId },
             orderBy: { number: "desc" },
