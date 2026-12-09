@@ -286,6 +286,7 @@ export class SalesService {
           }
         }
 
+        await lockNumberSequence(tx, `SD:${actor.companyId}`);
         const last = await tx.salesDispatch.findFirst({
           where: { companyId: actor.companyId },
           orderBy: { number: "desc" },
