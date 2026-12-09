@@ -5,6 +5,7 @@ import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { assertActive } from "../common/active";
 import { withNumberRetry } from "../common/document-number";
+import { lockNumberSequence } from "../common/number-lock";
 import { lockBalances, withDeadlockRetry } from "../common/stock-lock";
 import type { AuthUser } from "../common/auth-user";
 import { CreateTransferDto, PostingKeyDto, ReceiveTransferDto, TransferQueryDto } from "./dto/stock.dto";
@@ -117,10 +118,11 @@ export class TransfersService {
     if (products.length !== productIds.length) throw new BadRequestException("One or more products are unknown");
     for (const product of products) assertActive(product, `Product ${product.sku}`);
 
-    let number = await nextNumber(this.prisma, "transfer", actor.companyId);
-    const transfer = await withNumberRetry(
-      () =>
-        this.prisma.transfer.create({
+    const transfer = await withNumberRetry(() =>
+      this.prisma.$transaction(async (tx) => {
+        await lockNumberSequence(tx, `TRF:${actor.companyId}`);
+        const number = await nextNumber(tx, "transfer", actor.companyId);
+        return tx.transfer.create({
           data: {
             companyId: actor.companyId,
             fromWarehouseId: from.id,
@@ -134,10 +136,8 @@ export class TransfersService {
             },
           },
           include: TRANSFER_INCLUDE,
-        }),
-      async () => {
-        number = await nextNumber(this.prisma, "transfer", actor.companyId);
-      }
+        });
+      })
     );
     await this.audit.log({
       actorId: actor.id,
