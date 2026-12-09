@@ -4,6 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { withNumberRetry } from "../common/document-number";
+import { lockNumberSequence } from "../common/number-lock";
 import type { AuthUser } from "../common/auth-user";
 import { CreateCountDto, PostingKeyDto, SaveCountLinesDto } from "./dto/stock.dto";
 
@@ -82,17 +83,17 @@ export class CountsService {
     });
     if (balances.length === 0) throw new BadRequestException("There is no stock to count in this warehouse");
 
-    const last = await this.prisma.stockCount.findFirst({
-      where: { companyId: actor.companyId },
-      orderBy: { number: "desc" },
-      select: { number: true },
-    });
-    let next = last ? Number(last.number.split("-").pop()) + 1 : 1;
-    let number = `CNT-2026-${String(next).padStart(4, "0")}`;
-
-    const count = await withNumberRetry(
-      () =>
-        this.prisma.stockCount.create({
+    const count = await withNumberRetry(() =>
+      this.prisma.$transaction(async (tx) => {
+        await lockNumberSequence(tx, `CNT:${actor.companyId}`);
+        const last = await tx.stockCount.findFirst({
+          where: { companyId: actor.companyId },
+          orderBy: { number: "desc" },
+          select: { number: true },
+        });
+        const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
+        const number = `CNT-2026-${String(next).padStart(4, "0")}`;
+        return tx.stockCount.create({
       data: {
         companyId: actor.companyId,
         warehouseId: warehouse.id,
@@ -104,19 +105,11 @@ export class CountsService {
           create: balances.map((balance) => ({ productId: balance.productId, systemQuantity: balance.onHand })),
         },
       },
-      include: COUNT_INCLUDE,
-      }),
-      async () => {
-        const latest = await this.prisma.stockCount.findFirst({
-          where: { companyId: actor.companyId },
-          orderBy: { number: "desc" },
-          select: { number: true },
+          include: COUNT_INCLUDE,
         });
-        next = latest ? Number(latest.number.split("-").pop()) + 1 : 1;
-        number = `CNT-2026-${String(next).padStart(4, "0")}`;
-      }
+      })
     );
-    await this.audit.log({ actorId: actor.id, branchId: warehouse.branchId, action: "stock_count.created", entityType: "StockCount", entityId: count.id, metadata: { number } });
+    await this.audit.log({ actorId: actor.id, branchId: warehouse.branchId, action: "stock_count.created", entityType: "StockCount", entityId: count.id, metadata: { number: count.number } });
     return toCount(count);
   }
 
