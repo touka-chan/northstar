@@ -6,5 +6,6 @@ import { Prisma } from "@prisma/client";
  * transaction as the insert.
  */
 export async function lockNumberSequence(tx: Prisma.TransactionClient, key: string): Promise<void> {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+  // $executeRaw avoids deserializing the function's void result.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
 }
