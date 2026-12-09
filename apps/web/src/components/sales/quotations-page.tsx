@@ -22,12 +22,15 @@ function useQuotations() {
   const { apiUser, token } = useSession();
   const apiMode = Boolean(apiUser && token);
   const [rows, setRows] = useState<ApiQuotation[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
-    if (!apiMode || !token) return;
+    if (!apiMode || !token) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setError(undefined);
