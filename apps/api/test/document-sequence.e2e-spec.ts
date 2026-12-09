@@ -57,9 +57,13 @@ describe("document sequence invariant (e2e)", () => {
 
   it("the next allocated number is greater than every existing number", async () => {
     for (const [docType, table] of TYPES) {
+      const sourceCount = await db.query(
+        `SELECT COUNT(*)::int AS n FROM "${table}" WHERE number ~ '^${docType}-[0-9]{4}-[0-9]+$'`
+      );
+      if (sourceCount.rows[0].n === 0) continue;
       const sequenceRow = (await db.query('SELECT "companyId" FROM "DocumentSequence" WHERE "docType" = $1 LIMIT 1', [docType])).rows[0];
-      if (!sequenceRow) continue;
-      const company = sequenceRow.companyId;
+      expect(sequenceRow).toBeTruthy();
+      const company = sequenceRow!.companyId;
       const year = new Date(Date.now() + 8 * 3600_000).getUTCFullYear();
 
       await db.query("BEGIN");
