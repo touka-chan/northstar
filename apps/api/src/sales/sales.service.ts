@@ -5,6 +5,7 @@ import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { assertActive } from "../common/active";
 import { withNumberRetry } from "../common/document-number";
+import { lockNumberSequence } from "../common/number-lock";
 import type { AuthUser } from "../common/auth-user";
 import { DispatchDto, CreateSalesOrderDto, SoQueryDto } from "./dto/sales.dto";
 
@@ -119,15 +120,17 @@ export class SalesService {
     if (catalog.length !== productIds.length) throw new BadRequestException("One or more products are unknown");
     for (const product of catalog) assertActive(product, `Product ${product.sku}`);
 
-    const order = await withNumberRetry(async () => {
-      const last = await this.prisma.salesOrder.findFirst({
+    const order = await withNumberRetry(() =>
+      this.prisma.$transaction(async (tx) => {
+        await lockNumberSequence(tx, `SO:${actor.companyId}`);
+        const last = await tx.salesOrder.findFirst({
         where: { companyId: actor.companyId },
         orderBy: { number: "desc" },
         select: { number: true },
       });
       const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
       const number = `SO-2026-${String(next).padStart(4, "0")}`;
-      return this.prisma.salesOrder.create({
+      return tx.salesOrder.create({
         data: {
           companyId: actor.companyId,
           customerId: dto.customerId,
@@ -147,8 +150,9 @@ export class SalesService {
           },
         },
         include: SO_INCLUDE,
-      });
-    });
+        });
+      })
+    );
     await this.audit.log({ actorId: actor.id, branchId: warehouse.branchId, action: "sales_order.created", entityType: "SalesOrder", entityId: order.id, metadata: { number: order.number } });
     return toSo(order);
   }
