@@ -26,6 +26,16 @@ export interface ApiQuotationList {
 
 export const quotationsApi = {
   list: (token: string) => apiFetch<ApiQuotationList>("/quotations?pageSize=100", { token }),
+  create: (
+    token: string,
+    input: {
+      customerId: string;
+      branchId: string;
+      validUntil?: string;
+      notes?: string;
+      lines: { productId: string; quantity: number; unitPrice: number }[];
+    }
+  ) => apiFetch<ApiQuotation>("/quotations", { method: "POST", body: input, token }),
   setStatus: (token: string, id: string, status: string) =>
     apiFetch<ApiQuotation>(`/quotations/${id}/status`, { method: "PATCH", body: { status }, token }),
 };

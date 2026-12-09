@@ -30,6 +30,7 @@ import { SalesOrderDetail } from "@/components/sales/sales-order-detail";
 import { SalesOrdersPage } from "@/components/sales/sales-api";
 import { SalesOrderFormRoute } from "@/components/sales/sales-order-form";
 import { QuotationDetailRoute, QuotationsPage } from "@/components/sales/quotations-page";
+import { QuotationFormRoute } from "@/components/sales/quotation-form";
 import { InvoiceDetail } from "@/components/sales/invoice-detail";
 import { UsersRolesPage } from "@/components/access/users-roles-page";
 import { ProductsPage } from "@/components/catalog/products-page";
@@ -82,6 +83,7 @@ function customScreen(
   if (path === "sales-orders") return <SalesOrdersPage />;
   if (path === "sales-orders/new") return <SalesOrderFormRoute />;
   if (path === "quotations") return <QuotationsPage />;
+  if (path === "quotations/new") return <QuotationFormRoute />;
   if (path === "users") return <UsersRolesPage />;
   if (path === "goods-receipts") return <GoodsReceiptsPage />;
   if (path === "goods-receipts/new") {

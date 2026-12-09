@@ -52,6 +52,7 @@ function useQuotations() {
 
 export function QuotationsPage() {
   const data = useQuotations();
+  const { can } = useSession();
   if (!data.apiMode) return <ModulePage module={QUOTATIONS_MODULE} />;
   if (data.loading) return <SkeletonTable />;
   if (data.error) {
@@ -79,6 +80,12 @@ export function QuotationsPage() {
         </h1>
         <p className="mt-1 text-[12.5px] font-medium text-ink-3">Price offers to customers before they become sales orders.</p>
       </header>
+
+      {can("sales_order.create") ? (
+        <div className="flex justify-end">
+          <Link href="/quotations/new" className="btn-primary">New quotation</Link>
+        </div>
+      ) : null}
 
       <section aria-label="Quotations summary" className="grid gap-4 sm:grid-cols-3">
         {[
