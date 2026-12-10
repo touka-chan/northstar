@@ -19,6 +19,7 @@ import { FinanceModule } from "./finance/finance.module";
 import { StockModule } from "./stock/stock.module";
 import { ReportsModule } from "./reports/reports.module";
 import { QuotationsModule } from "./quotations/quotations.module";
+import { SettingsModule } from "./settings/settings.module";
 import { HealthController } from "./health/health.controller";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
@@ -56,6 +57,7 @@ import { PermissionsGuard } from "./common/guards/permissions.guard";
     StockModule,
     ReportsModule,
     QuotationsModule,
+    SettingsModule,
   ],
   controllers: [HealthController],
   providers: [
