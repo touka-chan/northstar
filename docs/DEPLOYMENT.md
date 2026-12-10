@@ -123,3 +123,18 @@ Remove-Item Env:NODE_ENV
 ``` 
 
 The new plaintext passwords are written to the git-ignored `.secrets/rotated-passwords.csv` (email,password). Distribute them securely and delete the file afterwards.
+
+## Deploying the web to Cloudflare
+
+From `apps/web`:
+
+```bash
+# NEXT_PUBLIC_API_URL is baked in at build time: set it in the shell first
+ = "<API base URL>"
+npm run preview   # opennextjs-cloudflare build && opennextjs-cloudflare preview
+npm run deploy    # opennextjs-cloudflare build && opennextjs-cloudflare deploy
+```
+
+Environment variable names: `NEXT_PUBLIC_API_URL` (build time); Cloudflare auth via `wrangler login` or `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` (deploy time, never committed).
+
+After changing NEXT_PUBLIC_API_URL, rebuild and redeploy the web.
