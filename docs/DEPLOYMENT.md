@@ -1,0 +1,125 @@
+# Deployment - Cloudflare (web) + Render (API) + Supabase (Postgres)
+
+Target architecture:
+
+```
+Cloudflare Pages/Workers  ->  Render web service  ->  Supabase PostgreSQL
+(Next.js console)             (NestJS API)            (managed DB)
+```
+
+All commands run from the repository root unless stated.
+
+## 1. Supabase (database)
+
+1. Create a project at https://supabase.com (free plan).
+2. From Project settings -> Database, copy:
+   - **Connection pooling** URL (port 6543) for the API runtime. Append `?pgbouncer=true` when the
+     driver needs it: `postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres?pgbouncer=true`
+   - **Direct connection** URL (port 5432) for migrations and seeding.
+3. Apply the schema from `apps/api`:
+
+```bash
+cd apps/api
+$env:DATABASE_URL = "<direct connection>"
+npx prisma migrate deploy
+# optional demo data
+npm run db:seed
+```
+
+4. Never commit these URLs. Keep them in the host dashboards only.
+
+## 2. Render (API)
+
+1. New -> Web Service -> connect the GitHub repo (`touka-chan/northstar`).
+2. Settings:
+   - Root directory: `apps/api`
+   - Runtime: Docker (uses `apps/api/Dockerfile`)
+   - Health check path: `/api/health`
+3. Environment variables:
+   - `DATABASE_URL` = Supabase pooled URL (port 6543)
+   - `JWT_SECRET` = a long random string
+   - `JWT_EXPIRES_IN` = `8h`
+   - `CORS_ORIGIN` = `https://<your-pages-domain>` (comma-separated if you have preview domains)
+   - `PORT` = `3001` (Render injects its own port; the API reads `PORT`)
+   - `LOGIN_THROTTLE_LIMIT` = `5`
+4. Deploy. Free instances sleep when idle; the first request after sleep is slow.
+5. Verify: `https://<render-app>.onrender.com/api/health` returns `{"status":"ok","database":"up"}`.
+
+## 3. Cloudflare (web)
+
+The Next.js app uses the App Router with a dynamic catch-all and middleware, so it needs a
+Workers-based adapter. Preferred (Next 15): `@opennextjs/cloudflare`.
+
+```bash
+cd apps/web
+npm install --save-dev @opennextjs/cloudflare wrangler
+# add open-next config + wrangler.jsonc (Workers/Pages, nodejs_compat)
+```
+
+`apps/web/wrangler.jsonc` (minimum):
+
+```jsonc
+{
+  "name": "northstar-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-01-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": ".open-next/assets" }
+}
+```
+
+Environment:
+
+```
+NEXT_PUBLIC_API_URL = https://<render-app>.onrender.com/api   (build-time!)
+```
+
+Build and deploy (requires your Cloudflare login or `CLOUDFLARE_API_TOKEN`):
+
+```bash
+npx opennextjs-cloudflare build
+npx wrangler deploy
+```
+
+If the adapter build fails on a route (Edge runtime / Node API), fix that route or fall back to
+Vercel for the web - the API and DB setup above is unchanged.
+
+## 4. Cross-service checklist
+
+- [ ] Supabase migrations applied with the direct URL
+- [ ] Render API health endpoint green
+- [ ] `CORS_ORIGIN` on Render equals the Cloudflare domain
+- [ ] `NEXT_PUBLIC_API_URL` points at Render and was set **before** the web build
+- [ ] Login works end to end from the deployed web console
+- [ ] No secrets committed (`.env`, `.env.local` stay local)
+
+## Known limits of the free tiers
+
+- Render free services sleep after inactivity (cold start ~50s).
+- Supabase free plan has storage and connection limits; use the pooler for the API.
+- Cloudflare Workers have runtime limits; verify the adapter output locally with
+  `npx wrangler dev` before deploying.
+
+## Deployment record
+
+- 2026-12-09: **Web deployed** to Cloudflare Workers as `northstar-web` -> https://northstar-web.lancebradly00.workers.dev
+  - Adapter: `@opennextjs/cloudflare` + `wrangler`; files: `apps/web/open-next.config.ts`, `apps/web/wrangler.jsonc`; scripts: `preview`, `deploy`.
+  - `NEXT_PUBLIC_API_URL` is NOT yet pointed at a deployed API - rebuild required once Render is live.
+  - API and database: not deployed yet.
+
+- 2026-12-09: Worker renamed `northstar-web` -> `northstar` (`apps/web/wrangler.jsonc`). New URL: https://northstar.lancebradly00.workers.dev . The old `northstar-web` worker still exists on the account. Exact `northstar.workers.dev` is not possible: workers.dev URLs are `<worker>.<account-subdomain>.workers.dev`.
+
+## Rotating credentials
+
+The seed password (`Northstar123!`) is for **LOCAL development only** - never use it in production.
+
+To rotate every user password and revoke all sessions against Supabase:
+
+```powershell
+cd C:\dev\northstar-erp\apps\api
+` = \"<Supabase connection string>\"`n` = \"production\"`nnpx ts-node scripts/rotate-passwords.ts --confirm
+Remove-Item Env:DATABASE_URL
+Remove-Item Env:NODE_ENV
+``` 
+
+The new plaintext passwords are written to the git-ignored `.secrets/rotated-passwords.csv` (email,password). Distribute them securely and delete the file afterwards.
