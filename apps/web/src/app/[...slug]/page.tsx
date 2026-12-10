@@ -19,6 +19,7 @@ import { GoodsReceiptDetailRoute } from "@/components/purchasing/goods-receipts-
 import { ApprovalInbox } from "@/components/approvals/approval-inbox";
 import { PaymentsPage } from "@/components/finance/payments-page";
 import { InvoicesPage } from "@/components/finance/invoices-page";
+import { AuditLogPage } from "@/components/admin/audit-log-page";
 import { ReportsRoute } from "@/components/reports/reports-api";
 import { InventoryPage } from "@/components/inventory/inventory-page";
 import { TransfersPage } from "@/components/inventory/transfers-api";
@@ -81,6 +82,7 @@ function customScreen(
   if (path === "stock-counts") return <StockCountsPage />;
   if (path === "payments") return <PaymentsPage />;
   if (path === "invoices") return <InvoicesPage />;
+  if (path === "audit-log") return <AuditLogPage />;
   if (path.startsWith("reports/")) return <ReportsRoute path={path} />;
   if (path === "sales-orders") return <SalesOrdersPage />;
   if (path === "sales-orders/new") return <SalesOrderFormRoute />;
