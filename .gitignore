@@ -6,3 +6,6 @@ coverage/
 .env.local
 *.log
 .secrets/
+apps/web/.open-next/
+apps/web/.wrangler/
+apps/web/.dev.vars
