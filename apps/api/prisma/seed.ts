@@ -159,6 +159,7 @@ async function main() {
   await prisma.role.deleteMany();
   await prisma.permission.deleteMany();
   await prisma.documentSequence.deleteMany();
+  await prisma.companySetting.deleteMany();
   await prisma.company.deleteMany();
 
   const company = await prisma.company.create({
