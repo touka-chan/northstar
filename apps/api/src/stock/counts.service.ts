@@ -5,7 +5,6 @@ import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { withNumberRetry } from "../common/document-number";
 import { nextDocumentNumber } from "../common/document-sequence";
-import { lockNumberSequence } from "../common/number-lock";
 import type { AuthUser } from "../common/auth-user";
 import { CreateCountDto, PostingKeyDto, SaveCountLinesDto } from "./dto/stock.dto";
 

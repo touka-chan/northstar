@@ -6,7 +6,6 @@ import { BranchScopeService } from "../common/common.module";
 import { assertActive } from "../common/active";
 import { withNumberRetry } from "../common/document-number";
 import { nextDocumentNumber } from "../common/document-sequence";
-import { lockNumberSequence } from "../common/number-lock";
 import { lockBalances, withDeadlockRetry } from "../common/stock-lock";
 import type { AuthUser } from "../common/auth-user";
 import { CreateTransferDto, PostingKeyDto, ReceiveTransferDto, TransferQueryDto } from "./dto/stock.dto";
