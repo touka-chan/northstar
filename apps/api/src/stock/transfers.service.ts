@@ -44,17 +44,6 @@ const toTransfer = (transfer: TransferWithRefs) => ({
   })),
 });
 
-async function nextNumber(prisma: PrismaService | Prisma.TransactionClient, model: "transfer" | "stockCount", companyId: string): Promise<string> {
-  const prefix = model === "transfer" ? "TRF" : "CNT";
-  const delegate = model === "transfer" ? prisma.transfer : prisma.stockCount;
-  const last = await (delegate as { findFirst: (args: unknown) => Promise<{ number: string } | null> }).findFirst({
-    where: { companyId },
-    orderBy: { number: "desc" },
-    select: { number: true },
-  });
-  const next = last ? Number(last.number.split("-").pop()) + 1 : 1;
-  return `${prefix}-2026-${String(next).padStart(4, "0")}`;
-}
 
 @Injectable()
 export class TransfersService {
