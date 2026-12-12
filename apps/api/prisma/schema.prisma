@@ -16,6 +16,7 @@ model Company {
   displayName  String
   baseCurrency String   @default("PHP")
   timezone     String   @default("Asia/Manila")
+  address      String?
   status       String   @default("Active")
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -691,4 +692,15 @@ model DocumentSequence {
   lastValue Int
 
   @@unique([companyId, docType, year])
+}
+
+model CompanySetting {
+  id          String   @id @default(cuid())
+  companyId   String
+  key         String
+  value       Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  @@unique([companyId, key])
 }
