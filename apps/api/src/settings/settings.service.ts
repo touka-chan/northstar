@@ -4,8 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import type { AuthUser } from "../common/auth-user";
 import type { UpdateSettingsDto } from "./dto/settings.dto";
-
-export const KEY_OVER_RECEIPT = "stock.overReceiptTolerancePct";
+import { KEY_OVER_RECEIPT } from "./settings-policy";
 
 @Injectable()
 export class SettingsService {
