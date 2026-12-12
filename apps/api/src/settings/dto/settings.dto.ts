@@ -1,5 +1,5 @@
 import { Type } from "class-transformer";
-import { IsBoolean, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from "class-validator";
+import { IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from "class-validator";
 
 export class CompanyPatchDto {
   @IsOptional() @IsString() @MinLength(2) @MaxLength(120) displayName?: string;
@@ -8,7 +8,6 @@ export class CompanyPatchDto {
 }
 
 export class StockPatchDto {
-  @IsOptional() @IsBoolean() allowNegative?: boolean;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) overReceiptTolerancePct?: number;
 }
 
