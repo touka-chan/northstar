@@ -130,7 +130,8 @@ From `apps/web`:
 
 ```bash
 # NEXT_PUBLIC_API_URL is baked in at build time: set it in the shell first
- = "<API base URL>"
+$env:NEXT_PUBLIC_API_URL = "<API base URL, including /api>"
+Remove-Item Env:NEXT_PUBLIC_API_URL  # remove after deploying
 npm run preview   # opennextjs-cloudflare build && opennextjs-cloudflare preview
 npm run deploy    # opennextjs-cloudflare build && opennextjs-cloudflare deploy
 ```
