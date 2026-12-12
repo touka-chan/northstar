@@ -243,7 +243,10 @@ export class AuthService {
     }
     const passwordHash = await hashPassword(password);
     await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: record.userId }, data: { passwordHash } }),
+      this.prisma.user.update({
+        where: { id: record.userId },
+        data: { passwordHash, failedLoginCount: 0, lockedUntil: null },
+      }),
       this.prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
       this.prisma.session.updateMany({
         where: { userId: record.userId, revokedAt: null },
