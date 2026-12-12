@@ -38,14 +38,14 @@ describe("Settings API (e2e)", () => {
   });
 
   afterAll(async () => {
-    await call("PATCH", "/settings", { stock: { allowNegative: false, overReceiptTolerancePct: 0 } }, admin);
+    await call("PATCH", "/settings", { stock: { overReceiptTolerancePct: 0 } }, admin);
   });
 
   it("returns defaults for a company with no stored settings", async () => {
     const result = await call("GET", "/settings", undefined, admin);
     expect(result.status).toBe(200);
     const body = result.json as { company: Json; stock: Json };
-    expect(body.stock).toEqual({ allowNegative: false, overReceiptTolerancePct: 0 });
+    expect(body.stock).toEqual({ overReceiptTolerancePct: 0 });
     expect(body.company.baseCurrency).toBe("PHP");
     expect(body.company.timezone).toBe("Asia/Manila");
   });
@@ -54,20 +54,20 @@ describe("Settings API (e2e)", () => {
     const patch = await call(
       "PATCH",
       "/settings",
-      { company: { address: "1 Test Street, Manila" }, stock: { allowNegative: true, overReceiptTolerancePct: 5 } },
+      { company: { address: "1 Test Street, Manila" }, stock: { overReceiptTolerancePct: 5 } },
       admin
     );
     expect(patch.status).toBe(200);
     const result = await call("GET", "/settings", undefined, admin);
     const body = result.json as { company: Json; stock: Json };
     expect(body.company.address).toBe("1 Test Street, Manila");
-    expect(body.stock).toEqual({ allowNegative: true, overReceiptTolerancePct: 5 });
+    expect(body.stock).toEqual({ overReceiptTolerancePct: 5 });
   });
 
   it("lets a read-only role read but not change settings", async () => {
     const read = await call("GET", "/settings", undefined, auditor);
     expect(read.status).toBe(200);
-    const write = await call("PATCH", "/settings", { stock: { allowNegative: true } }, auditor);
+    const write = await call("PATCH", "/settings", { stock: { overReceiptTolerancePct: 3 } }, auditor);
     expect(write.status).toBe(403);
   });
 
@@ -76,7 +76,6 @@ describe("Settings API (e2e)", () => {
     expect((await call("PATCH", "/settings", { company: { timezone: "UTC" } }, admin)).status).toBe(400);
     expect((await call("PATCH", "/settings", { stock: { overReceiptTolerancePct: -1 } }, admin)).status).toBe(400);
     expect((await call("PATCH", "/settings", { stock: { overReceiptTolerancePct: 101 } }, admin)).status).toBe(400);
-    expect((await call("PATCH", "/settings", { stock: { allowNegative: "yes" } }, admin)).status).toBe(400);
   });
 
   it("writes an audit log entry for a change", async () => {

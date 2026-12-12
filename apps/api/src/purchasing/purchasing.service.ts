@@ -6,6 +6,7 @@ import { BranchScopeService } from "../common/common.module";
 import { assertActive } from "../common/active";
 import { withNumberRetry } from "../common/document-number";
 import { nextDocumentNumber } from "../common/document-sequence";
+import { readOverReceiptTolerancePct } from "../settings/settings-policy";
 import type { AuthUser } from "../common/auth-user";
 import { CreatePurchaseOrderDto, PoQueryDto, PostReceiptDto, ReceiptQueryDto } from "./dto/purchasing.dto";
 
@@ -318,6 +319,25 @@ export class PurchasingService {
   }
 
   /**
+   * A line may exceed its outstanding quantity by at most tolerance% of the
+   * ORDERED quantity. The reported maximum is the absolute quantity allowed.
+   */
+  private assertWithinReceiptLimit(
+    line: { poItemId: string; received: number },
+    item: { quantityOrdered: number; quantityReceived: number },
+    tolerancePct: number
+  ): void {
+    const outstanding = item.quantityOrdered - item.quantityReceived;
+    const maximum = outstanding + (item.quantityOrdered * tolerancePct) / 100;
+    if (line.received > maximum) {
+      throw new BadRequestException(
+        `Received exceeds the allowed maximum of ${maximum} for line ${line.poItemId} ` +
+          `(outstanding ${outstanding}, over-receipt tolerance ${tolerancePct}%).`
+      );
+    }
+  }
+
+  /**
    * Posts a goods receipt: accepted quantities become stock movements and
    * increase the destination balance inside the same transaction that records
    * the receipt and updates the order.
@@ -353,9 +373,6 @@ export class PurchasingService {
       if (line.accepted + line.rejected + line.damaged !== line.received) {
         throw new BadRequestException("Accepted + rejected + damaged must equal received");
       }
-      if (line.received > item.quantityOrdered - item.quantityReceived) {
-        throw new BadRequestException("Received exceeds the outstanding quantity");
-      }
     }
     if (dto.lines.every((line) => line.received === 0)) {
       throw new BadRequestException("Nothing to receive");
@@ -371,14 +388,13 @@ export class PurchasingService {
         // Serialize receipts for this order and re-validate on fresh data so
         // two concurrent requests cannot over-receive the same line.
         await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${po.id} FOR UPDATE`;
+        const tolerancePct = await readOverReceiptTolerancePct(tx, actor.companyId);
         const freshItems = await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: po.id } });
         const freshById = new Map(freshItems.map((item) => [item.id, item]));
         for (const line of dto.lines) {
           const item = freshById.get(line.poItemId);
           if (!item) throw new BadRequestException(`Line ${line.poItemId} does not belong to this order`);
-          if (line.received > item.quantityOrdered - item.quantityReceived) {
-            throw new BadRequestException("Received exceeds the outstanding quantity");
-          }
+          this.assertWithinReceiptLimit(line, item, tolerancePct);
         }
 
         const receiptNumber = await nextDocumentNumber(tx, actor.companyId, "GR", "GR", new Date());

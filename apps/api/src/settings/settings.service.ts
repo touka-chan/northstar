@@ -4,9 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import type { AuthUser } from "../common/auth-user";
 import type { UpdateSettingsDto } from "./dto/settings.dto";
-
-export const KEY_ALLOW_NEGATIVE = "stock.allowNegative";
-export const KEY_OVER_RECEIPT = "stock.overReceiptTolerancePct";
+import { KEY_OVER_RECEIPT } from "./settings-policy";
 
 @Injectable()
 export class SettingsService {
@@ -21,7 +19,6 @@ export class SettingsService {
       this.prisma.companySetting.findMany({ where: { companyId: user.companyId } }),
     ]);
     const stored = new Map(rows.map((row) => [row.key, row.value as unknown]));
-    const allowNegative = stored.get(KEY_ALLOW_NEGATIVE);
     const tolerance = stored.get(KEY_OVER_RECEIPT);
     return {
       company: {
@@ -32,7 +29,6 @@ export class SettingsService {
         timezone: company.timezone,
       },
       stock: {
-        allowNegative: typeof allowNegative === "boolean" ? allowNegative : false,
         overReceiptTolerancePct: typeof tolerance === "number" ? tolerance : 0,
       },
     };
@@ -51,11 +47,7 @@ export class SettingsService {
       }
     }
 
-    const settingWrites: { key: string; value: boolean | number }[] = [];
-    if (dto.stock?.allowNegative !== undefined && dto.stock.allowNegative !== current.stock.allowNegative) {
-      settingWrites.push({ key: KEY_ALLOW_NEGATIVE, value: dto.stock.allowNegative });
-      changes[KEY_ALLOW_NEGATIVE] = { from: current.stock.allowNegative, to: dto.stock.allowNegative };
-    }
+    const settingWrites: { key: string; value: number }[] = [];
     if (
       dto.stock?.overReceiptTolerancePct !== undefined &&
       dto.stock.overReceiptTolerancePct !== current.stock.overReceiptTolerancePct
