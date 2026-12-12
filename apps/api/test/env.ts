@@ -8,5 +8,8 @@ export const TEST_DATABASE_URL =
   "postgresql://northstar:northstar@localhost:5434/northstar_test?schema=public";
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
+
+/** Embedded in one fixture at a time to force the audit insert to fail. */
+export const AUDIT_FAIL_SENTINEL = "AUDIT-SENTINEL-";
 process.env.JWT_SECRET = process.env.JWT_SECRET ?? "e2e-test-secret";
 process.env.JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN ?? "1h";

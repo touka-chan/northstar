@@ -2,6 +2,7 @@ import EmbeddedPostgres from "embedded-postgres";
 import { execSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { AUDIT_FAIL_SENTINEL } from "./env";
 
 const PG_PORT = 5434;
 const API_PORT = 3101;
@@ -30,6 +31,7 @@ module.exports = async function globalSetup() {
     JWT_EXPIRES_IN: "1h",
     PORT: String(API_PORT),
     LOGIN_THROTTLE_LIMIT: "200",
+    AUDIT_FAIL_SENTINEL,
   };
   execSync("npx prisma generate", { env, stdio: "inherit", cwd: root });
   execSync("npx prisma migrate deploy", { env, stdio: "inherit", cwd: root });
