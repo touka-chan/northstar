@@ -128,12 +128,12 @@ The new plaintext passwords are written to the git-ignored `.secrets/rotated-pas
 
 From `apps/web`:
 
-```bash
+```powershell
 # NEXT_PUBLIC_API_URL is baked in at build time: set it in the shell first
 $env:NEXT_PUBLIC_API_URL = "<API base URL, including /api>"
-Remove-Item Env:NEXT_PUBLIC_API_URL  # remove after deploying
 npm run preview   # opennextjs-cloudflare build && opennextjs-cloudflare preview
 npm run deploy    # opennextjs-cloudflare build && opennextjs-cloudflare deploy
+Remove-Item Env:NEXT_PUBLIC_API_URL  # remove after deploying
 ```
 
 Environment variable names: `NEXT_PUBLIC_API_URL` (build time); Cloudflare auth via `wrangler login` or `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` (deploy time, never committed).
