@@ -123,7 +123,7 @@ export class SalesService {
     const order = await withNumberRetry(() =>
       this.prisma.$transaction(async (tx) => {
         const number = await nextDocumentNumber(tx, actor.companyId, "SO", "SO", new Date());
-        return tx.salesOrder.create({
+        const created = await tx.salesOrder.create({
         data: {
           companyId: actor.companyId,
           customerId: dto.customerId,
@@ -144,9 +144,10 @@ export class SalesService {
         },
         include: SO_INCLUDE,
         });
+        await this.audit.log({ actorId: actor.id, branchId: created.branchId, action: "sales_order.created", entityType: "SalesOrder", entityId: created.id, metadata: { number: created.number } }, tx);
+        return created;
       })
     );
-    await this.audit.log({ actorId: actor.id, branchId: warehouse.branchId, action: "sales_order.created", entityType: "SalesOrder", entityId: order.id, metadata: { number: order.number } });
     return toSo(order);
   }
 
@@ -184,9 +185,9 @@ export class SalesService {
         await tx.inventoryBalance.update({ where: { id: row.id }, data: { reserved: row.reserved + item.quantity } });
       }
       await tx.salesOrder.update({ where: { id }, data: { status: "Confirmed" } });
+      await this.audit.log({ actorId: actor.id, branchId: so.branchId, action: "sales_order.confirmed", entityType: "SalesOrder", entityId: id, metadata: { number: so.number } }, tx);
     });
 
-    await this.audit.log({ actorId: actor.id, branchId: so.branchId, action: "sales_order.confirmed", entityType: "SalesOrder", entityId: id, metadata: { number: so.number } });
     return this.get(id, actor);
   }
 
@@ -218,9 +219,9 @@ export class SalesService {
         }
       }
       await tx.salesOrder.update({ where: { id }, data: { status: "Cancelled" } });
+      await this.audit.log({ actorId: actor.id, branchId: so.branchId, action: "sales_order.cancelled", entityType: "SalesOrder", entityId: id, metadata: { number: so.number } }, tx);
     });
 
-    await this.audit.log({ actorId: actor.id, branchId: so.branchId, action: "sales_order.cancelled", entityType: "SalesOrder", entityId: id, metadata: { number: so.number } });
     return this.get(id, actor);
   }
 
@@ -357,23 +358,23 @@ export class SalesService {
             },
           });
         }
+        await this.audit.log(
+          {
+            actorId: actor.id,
+            branchId: so.branchId,
+            action: "sales_order.dispatched",
+            entityType: "SalesDispatch",
+            entityId: dispatch.id,
+            metadata: {
+              number: dispatch.number,
+              salesOrder: so.number,
+              units: dto.lines.reduce((sum, line) => sum + line.quantity, 0),
+            },
+          },
+          tx
+        );
         return { dispatch, duplicate: false, complete, invoiceNumber };
       }));
-
-      if (!result.duplicate) {
-        await this.audit.log({
-          actorId: actor.id,
-          branchId: so.branchId,
-          action: "sales_order.dispatched",
-          entityType: "SalesDispatch",
-          entityId: result.dispatch.id,
-          metadata: {
-            number: result.dispatch.number,
-            salesOrder: so.number,
-            units: dto.lines.reduce((sum, line) => sum + line.quantity, 0),
-          },
-        });
-      }
 
       return {
         id: result.dispatch.id,

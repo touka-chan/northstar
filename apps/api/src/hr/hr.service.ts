@@ -144,19 +144,21 @@ export class HrService {
           },
           include: EMPLOYEE_INCLUDE,
         });
+        await this.audit.log(
+          {
+            actorId: actor.id,
+            branchId: dto.branchId,
+            action: "employee.created",
+            entityType: "Employee",
+            entityId: employee.id,
+            metadata: {
+              employeeNo: employee.employeeNo,
+              accountCreated: Boolean(user),
+            },
+          },
+          tx
+        );
         return { employee, user };
-      });
-
-      await this.audit.log({
-        actorId: actor.id,
-        branchId: dto.branchId,
-        action: "employee.created",
-        entityType: "Employee",
-        entityId: result.employee.id,
-        metadata: {
-          employeeNo: result.employee.employeeNo,
-          accountCreated: Boolean(result.user),
-        },
       });
 
       return {

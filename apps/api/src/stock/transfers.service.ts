@@ -110,7 +110,7 @@ export class TransfersService {
     const transfer = await withNumberRetry(() =>
       this.prisma.$transaction(async (tx) => {
         const number = await nextDocumentNumber(tx, actor.companyId, "TRF", "TRF", new Date());
-        return tx.transfer.create({
+        const created = await tx.transfer.create({
           data: {
             companyId: actor.companyId,
             fromWarehouseId: from.id,
@@ -125,16 +125,20 @@ export class TransfersService {
           },
           include: TRANSFER_INCLUDE,
         });
+        await this.audit.log(
+          {
+            actorId: actor.id,
+            branchId: from.branchId,
+            action: "transfer.created",
+            entityType: "Transfer",
+            entityId: created.id,
+            metadata: { number: created.number },
+          },
+          tx
+        );
+        return created;
       })
     );
-    await this.audit.log({
-      actorId: actor.id,
-      branchId: from.branchId,
-      action: "transfer.created",
-      entityType: "Transfer",
-      entityId: transfer.id,
-      metadata: { number: transfer.number },
-    });
     return toTransfer(transfer);
   }
 
@@ -237,14 +241,25 @@ export class TransfersService {
         source.onHand -= item.quantityRequested;
         destination.inTransit += item.quantityRequested;
       }
-      return tx.transfer.update({
+      const updated = await tx.transfer.update({
         where: { id },
         data: { status: "In Transit", dispatchKey: dto.idempotencyKey },
         include: TRANSFER_INCLUDE,
       });
+      await this.audit.log(
+        {
+          actorId: actor.id,
+          branchId: transfer.fromWarehouse.branchId,
+          action: "transfer.dispatched",
+          entityType: "Transfer",
+          entityId: updated.id,
+          metadata: { number: updated.number },
+        },
+        tx
+      );
+      return updated;
     }));
 
-    await this.audit.log({ actorId: actor.id, branchId: transfer.fromWarehouse.branchId, action: "transfer.dispatched", entityType: "Transfer", entityId: id, metadata: { number: transfer.number } });
     return { ...toTransfer(result), duplicate: false };
   }
 
@@ -330,10 +345,20 @@ export class TransfersService {
         data: { status: complete ? "Received" : "Partially Received", receiveKey: dto.idempotencyKey },
         include: TRANSFER_INCLUDE,
       });
+      await this.audit.log(
+        {
+          actorId: actor.id,
+          branchId: transfer.toWarehouse.branchId,
+          action: "transfer.received",
+          entityType: "Transfer",
+          entityId: updated.id,
+          metadata: { number: updated.number },
+        },
+        tx
+      );
       return { transfer: updated, complete };
     });
 
-    await this.audit.log({ actorId: actor.id, branchId: transfer.toWarehouse.branchId, action: "transfer.received", entityType: "Transfer", entityId: id, metadata: { number: transfer.number } });
     return { ...toTransfer(result.transfer), duplicate: false, complete: result.complete };
   }
 }

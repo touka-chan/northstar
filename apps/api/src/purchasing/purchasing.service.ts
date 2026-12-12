@@ -230,7 +230,7 @@ export class PurchasingService {
     const po = await withNumberRetry(() =>
       this.prisma.$transaction(async (tx) => {
         const number = await nextDocumentNumber(tx, actor.companyId, "PO", "PO", new Date());
-        return tx.purchaseOrder.create({
+        const created = await tx.purchaseOrder.create({
         data: {
           companyId: actor.companyId,
           supplierId: dto.supplierId,
@@ -252,16 +252,20 @@ export class PurchasingService {
         },
         include: PO_INCLUDE,
         });
+        await this.audit.log(
+          {
+            actorId: actor.id,
+            branchId: created.branchId,
+            action: "purchase_order.created",
+            entityType: "PurchaseOrder",
+            entityId: created.id,
+            metadata: { number: created.number },
+          },
+          tx
+        );
+        return created;
       })
     );
-    await this.audit.log({
-      actorId: actor.id,
-      branchId: po.branchId,
-      action: "purchase_order.created",
-      entityType: "PurchaseOrder",
-      entityId: po.id,
-      metadata: { number: po.number },
-    });
     return toPo(po);
   }
 
@@ -471,23 +475,23 @@ export class PurchasingService {
           where: { id: po.id },
           data: { status: complete ? "Received" : "Partially Received" },
         });
+        await this.audit.log(
+          {
+            actorId: actor.id,
+            branchId: po.branchId,
+            action: "goods_receipt.posted",
+            entityType: "GoodsReceipt",
+            entityId: receipt.id,
+            metadata: {
+              number: receipt.number,
+              purchaseOrder: po.number,
+              accepted: dto.lines.reduce((sum, line) => sum + line.accepted, 0),
+            },
+          },
+          tx
+        );
         return { receipt, duplicate: false, complete };
       }));
-
-      if (!result.duplicate) {
-        await this.audit.log({
-          actorId: actor.id,
-          branchId: po.branchId,
-          action: "goods_receipt.posted",
-          entityType: "GoodsReceipt",
-          entityId: result.receipt.id,
-          metadata: {
-            number: result.receipt.number,
-            purchaseOrder: po.number,
-            accepted: dto.lines.reduce((sum, line) => sum + line.accepted, 0),
-          },
-        });
-      }
 
       return {
         id: result.receipt.id,

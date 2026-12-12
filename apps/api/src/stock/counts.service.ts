@@ -86,7 +86,7 @@ export class CountsService {
     const count = await withNumberRetry(() =>
       this.prisma.$transaction(async (tx) => {
         const number = await nextDocumentNumber(tx, actor.companyId, "CNT", "CNT", new Date());
-        return tx.stockCount.create({
+        const created = await tx.stockCount.create({
       data: {
         companyId: actor.companyId,
         warehouseId: warehouse.id,
@@ -100,9 +100,13 @@ export class CountsService {
       },
           include: COUNT_INCLUDE,
         });
+        await this.audit.log(
+          { actorId: actor.id, branchId: warehouse.branchId, action: "stock_count.created", entityType: "StockCount", entityId: created.id, metadata: { number: created.number } },
+          tx
+        );
+        return created;
       })
     );
-    await this.audit.log({ actorId: actor.id, branchId: warehouse.branchId, action: "stock_count.created", entityType: "StockCount", entityId: count.id, metadata: { number: count.number } });
     return toCount(count);
   }
 
@@ -215,14 +219,18 @@ export class CountsService {
         });
       }
 
-      return tx.stockCount.update({
+      const posted = await tx.stockCount.update({
         where: { id },
         data: { status: "Posted", postKey: dto.idempotencyKey },
         include: COUNT_INCLUDE,
       });
+      await this.audit.log(
+        { actorId: actor.id, branchId: count.warehouse.branchId, action: "stock_count.posted", entityType: "StockCount", entityId: posted.id, metadata: { number: posted.number } },
+        tx
+      );
+      return posted;
     });
 
-    await this.audit.log({ actorId: actor.id, branchId: count.warehouse.branchId, action: "stock_count.posted", entityType: "StockCount", entityId: id, metadata: { number: count.number } });
     return { ...toCount(updated), duplicate: false };
   }
 }

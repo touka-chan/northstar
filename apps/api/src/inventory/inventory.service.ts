@@ -201,45 +201,50 @@ export class InventoryService {
               })
             : [];
 
+        const shortage = Math.max(0, current.reserved - next);
+        await this.audit.log(
+          {
+            actorId: actor.id,
+            branchId: warehouse.branchId,
+            action: "inventory.adjusted",
+            entityType: "StockMovement",
+            entityId: movement.id,
+            metadata: {
+              product: product.sku,
+              warehouse: warehouse.code,
+              quantity: delta,
+              reason: dto.reason,
+            },
+          },
+          tx
+        );
+        if (shortage > 0) {
+          await this.audit.log(
+            {
+              actorId: actor.id,
+              branchId: warehouse.branchId,
+              action: "inventory.below_reserved",
+              entityType: "StockMovement",
+              entityId: movement.id,
+              metadata: {
+                product: product.sku,
+                warehouse: warehouse.code,
+                onHand: next,
+                reserved: current.reserved,
+                shortage,
+                orders: openOrders.map((order) => order.number),
+              },
+            },
+            tx
+          );
+        }
+
         return { movement, onHand: next, reserved: current.reserved, openOrders, duplicate: false };
       });
 
       const openOrders = ("openOrders" in result ? result.openOrders : []) ?? [];
       const reserved = ("reserved" in result ? result.reserved : 0) ?? 0;
       const shortage = Math.max(0, reserved - result.onHand);
-
-      if (!result.duplicate) {
-        await this.audit.log({
-          actorId: actor.id,
-          branchId: warehouse.branchId,
-          action: "inventory.adjusted",
-          entityType: "StockMovement",
-          entityId: result.movement.id,
-          metadata: {
-            product: product.sku,
-            warehouse: warehouse.code,
-            quantity: delta,
-            reason: dto.reason,
-          },
-        });
-        if (shortage > 0) {
-          await this.audit.log({
-            actorId: actor.id,
-            branchId: warehouse.branchId,
-            action: "inventory.below_reserved",
-            entityType: "StockMovement",
-            entityId: result.movement.id,
-            metadata: {
-              product: product.sku,
-              warehouse: warehouse.code,
-              onHand: result.onHand,
-              reserved,
-              shortage,
-              orders: openOrders.map((order) => order.number),
-            },
-          });
-        }
-      }
 
       return {
         id: result.movement.id,
