@@ -78,34 +78,32 @@ export class CatalogService {
 
   async createProduct(dto: CreateProductDto, user: AuthUser) {
     await this.assertRefs(user.companyId, dto.categoryId, dto.uomId);
-    try {
-      const product = await this.prisma.product.create({
-        data: {
-          companyId: user.companyId,
-          sku: dto.sku.trim().toUpperCase(),
-          name: dto.name.trim(),
-          description: dto.description?.trim(),
-          categoryId: dto.categoryId,
-          uomId: dto.uomId,
-          sellingPrice: dto.sellingPrice,
-          purchaseCost: dto.purchaseCost,
-          reorderLevel: dto.reorderLevel ?? 0,
-          status: dto.status ?? "Active",
-        },
-        include: PRODUCT_INCLUDE,
-      });
-      await this.audit.log({
-        actorId: user.id,
-        action: "product.created",
-        entityType: "Product",
-        entityId: product.id,
-        metadata: { sku: product.sku },
-      });
-      return toProduct(product);
-    } catch (error) {
+    const product = await this.prisma.product.create({
+      data: {
+        companyId: user.companyId,
+        sku: dto.sku.trim().toUpperCase(),
+        name: dto.name.trim(),
+        description: dto.description?.trim(),
+        categoryId: dto.categoryId,
+        uomId: dto.uomId,
+        sellingPrice: dto.sellingPrice,
+        purchaseCost: dto.purchaseCost,
+        reorderLevel: dto.reorderLevel ?? 0,
+        status: dto.status ?? "Active",
+      },
+      include: PRODUCT_INCLUDE,
+    }).catch((error: unknown) => {
       this.handleUnique(error, dto.sku);
       throw error;
-    }
+    });
+    await this.audit.log({
+      actorId: user.id,
+      action: "product.created",
+      entityType: "Product",
+      entityId: product.id,
+      metadata: { sku: product.sku },
+    });
+    return toProduct(product);
   }
 
   async updateProduct(id: string, dto: UpdateProductDto, user: AuthUser) {
@@ -158,16 +156,14 @@ export class CatalogService {
       const parent = await this.prisma.category.findFirst({ where: { id: dto.parentId, companyId: user.companyId } });
       if (!parent) throw new BadRequestException("Parent category not found");
     }
-    try {
-      const category = await this.prisma.category.create({
-        data: { companyId: user.companyId, name: dto.name.trim(), parentId: dto.parentId },
-      });
-      await this.audit.log({ actorId: user.id, action: "category.created", entityType: "Category", entityId: category.id, metadata: { name: category.name } });
-      return category;
-    } catch (error) {
+    const category = await this.prisma.category.create({
+      data: { companyId: user.companyId, name: dto.name.trim(), parentId: dto.parentId },
+    }).catch((error: unknown) => {
       this.handleUnique(error, dto.name);
       throw error;
-    }
+    });
+    await this.audit.log({ actorId: user.id, action: "category.created", entityType: "Category", entityId: category.id, metadata: { name: category.name } });
+    return category;
   }
 
   listUnits(user: AuthUser) {
@@ -186,16 +182,14 @@ export class CatalogService {
   }
 
   async createUnit(dto: CreateUnitDto, user: AuthUser) {
-    try {
-      const unit = await this.prisma.unitOfMeasure.create({
-        data: { companyId: user.companyId, code: dto.code.trim().toUpperCase(), name: dto.name.trim(), precision: dto.precision ?? 0 },
-      });
-      await this.audit.log({ actorId: user.id, action: "unit.created", entityType: "UnitOfMeasure", entityId: unit.id, metadata: { code: unit.code } });
-      return unit;
-    } catch (error) {
+    const unit = await this.prisma.unitOfMeasure.create({
+      data: { companyId: user.companyId, code: dto.code.trim().toUpperCase(), name: dto.name.trim(), precision: dto.precision ?? 0 },
+    }).catch((error: unknown) => {
       this.handleUnique(error, dto.code);
       throw error;
-    }
+    });
+    await this.audit.log({ actorId: user.id, action: "unit.created", entityType: "UnitOfMeasure", entityId: unit.id, metadata: { code: unit.code } });
+    return unit;
   }
 
   /* Helpers --------------------------------------------------------- */

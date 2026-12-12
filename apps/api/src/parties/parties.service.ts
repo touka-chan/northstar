@@ -38,14 +38,12 @@ export class PartiesService {
   }
 
   async createSupplier(dto: CreatePartyDto, user: AuthUser) {
-    try {
-      const supplier = await this.prisma.supplier.create({ data: { companyId: user.companyId, ...clean(dto) } });
-      await this.audit.log({ actorId: user.id, action: "supplier.created", entityType: "Supplier", entityId: supplier.id, metadata: { code: supplier.code } });
-      return supplier;
-    } catch (error) {
+    const supplier = await this.prisma.supplier.create({ data: { companyId: user.companyId, ...clean(dto) } }).catch((error: unknown) => {
       this.handleUnique(error, dto.code);
       throw error;
-    }
+    });
+    await this.audit.log({ actorId: user.id, action: "supplier.created", entityType: "Supplier", entityId: supplier.id, metadata: { code: supplier.code } });
+    return supplier;
   }
 
   async updateSupplier(id: string, dto: UpdatePartyDto, user: AuthUser) {
@@ -61,14 +59,12 @@ export class PartiesService {
   }
 
   async createCustomer(dto: CreatePartyDto, user: AuthUser) {
-    try {
-      const customer = await this.prisma.customer.create({ data: { companyId: user.companyId, ...clean(dto) } });
-      await this.audit.log({ actorId: user.id, action: "customer.created", entityType: "Customer", entityId: customer.id, metadata: { code: customer.code } });
-      return customer;
-    } catch (error) {
+    const customer = await this.prisma.customer.create({ data: { companyId: user.companyId, ...clean(dto) } }).catch((error: unknown) => {
       this.handleUnique(error, dto.code);
       throw error;
-    }
+    });
+    await this.audit.log({ actorId: user.id, action: "customer.created", entityType: "Customer", entityId: customer.id, metadata: { code: customer.code } });
+    return customer;
   }
 
   async updateCustomer(id: string, dto: UpdatePartyDto, user: AuthUser) {
