@@ -243,22 +243,25 @@ export class AuthService {
       throw new BadRequestException("Invalid or expired reset token");
     }
     const passwordHash = await hashPassword(password);
-    await this.prisma.$transaction([
-      this.prisma.user.update({
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
         where: { id: record.userId },
         data: { passwordHash, failedLoginCount: 0, lockedUntil: null },
-      }),
-      this.prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
-      this.prisma.session.updateMany({
+      });
+      await tx.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } });
+      await tx.session.updateMany({
         where: { userId: record.userId, revokedAt: null },
         data: { revokedAt: new Date() },
-      }),
-    ]);
-    await this.audit.log({
-      actorId: record.userId,
-      action: "auth.password_reset",
-      entityType: "User",
-      entityId: record.userId,
+      });
+      await this.audit.log(
+        {
+          actorId: record.userId,
+          action: "auth.password_reset",
+          entityType: "User",
+          entityId: record.userId,
+        },
+        tx
+      );
     });
     return { ok: true };
   }

@@ -16,8 +16,17 @@ export interface AuditEntry {
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async log(entry: AuditEntry): Promise<void> {
-    await this.prisma.auditLog.create({
+  /** With `tx`, the entry is written through the caller's transaction so it
+   * commits or rolls back with the change it describes. */
+  async log(entry: AuditEntry, tx?: Prisma.TransactionClient): Promise<void> {
+    // Test hook: e2e tests set AUDIT_FAIL_SENTINEL and embed it in one
+    // fixture to prove the change rolls back when the audit write fails.
+    const sentinel = process.env.AUDIT_FAIL_SENTINEL;
+    if (sentinel && `${entry.entityId ?? ""} ${JSON.stringify(entry.metadata ?? {})}`.includes(sentinel)) {
+      throw new Error("Audit write failed (test hook)");
+    }
+    const client = tx ?? this.prisma;
+    await client.auditLog.create({
       data: {
         actorId: entry.actorId,
         branchId: entry.branchId,

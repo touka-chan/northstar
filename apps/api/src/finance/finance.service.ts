@@ -155,19 +155,19 @@ export class FinanceService {
             idempotencyKey: dto.idempotencyKey,
           },
         });
+        await this.audit.log(
+          {
+            actorId: actor.id,
+            branchId: invoice.branchId,
+            action: "payment.recorded",
+            entityType: "Payment",
+            entityId: payment.id,
+            metadata: { number: payment.number, invoice: fresh.number, amount: dto.amount },
+          },
+          tx
+        );
         return { payment, duplicate: false };
       }));
-
-      if (!result.duplicate) {
-        await this.audit.log({
-          actorId: actor.id,
-          branchId: invoice.branchId,
-          action: "payment.recorded",
-          entityType: "Payment",
-          entityId: result.payment.id,
-          metadata: { number: result.payment.number, invoice: invoice.number, amount: dto.amount },
-        });
-      }
 
       const refreshed = await this.getInvoice(invoiceId, actor);
       return { payment: { id: result.payment.id, number: result.payment.number, duplicate: result.duplicate }, invoice: refreshed };

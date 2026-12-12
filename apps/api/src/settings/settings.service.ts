@@ -69,14 +69,16 @@ export class SettingsService {
           update: { value: write.value, updatedById: user.id },
         });
       }
-    });
-
-    await this.audit.log({
-      actorId: user.id,
-      action: "settings.updated",
-      entityType: "Settings",
-      entityId: user.companyId,
-      metadata: { changes } as unknown as Record<string, unknown>,
+      await this.audit.log(
+        {
+          actorId: user.id,
+          action: "settings.updated",
+          entityType: "Settings",
+          entityId: user.companyId,
+          metadata: { changes } as unknown as Record<string, unknown>,
+        },
+        tx
+      );
     });
 
     return this.get(user);
