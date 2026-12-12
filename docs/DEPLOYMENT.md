@@ -45,6 +45,10 @@ npm run db:seed
 4. Deploy. Free instances sleep when idle; the first request after sleep is slow.
 5. Verify: `https://<render-app>.onrender.com/api/health` returns `{"status":"ok","database":"up"}`.
 
+### Login lockout
+
+On top of the per-IP `LOGIN_THROTTLE_LIMIT`, an account locks for **15 minutes after 5 consecutive failed password attempts**. A successful login, password reset, or credential rotation clears the counter and the lock; the lock also auto-expires, so no admin unlock endpoint is needed. The `20261213120000_login_lockout` Prisma migration must be applied manually **before deploying the API**; back up the `User` table first.
+
 ## 3. Cloudflare (web)
 
 The Next.js app uses the App Router with a dynamic catch-all and middleware, so it needs a
