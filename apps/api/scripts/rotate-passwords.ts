@@ -52,7 +52,10 @@ async function main() {
 
   const result = await prisma.$transaction(async (tx) => {
     for (const entry of hashed) {
-      await tx.user.update({ where: { email: entry.email }, data: { passwordHash: entry.hash } });
+      await tx.user.update({
+        where: { email: entry.email },
+        data: { passwordHash: entry.hash, failedLoginCount: 0, lockedUntil: null },
+      });
     }
     const sessions = await tx.session.updateMany({
       where: { revokedAt: null },

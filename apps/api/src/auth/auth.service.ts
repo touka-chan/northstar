@@ -7,6 +7,7 @@ import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import type { AuthUser } from "../common/auth-user";
 import { hashPassword, verifyPassword } from "./password";
+import { dummyPasswordHash, LOGIN_LOCKOUT } from "./login-lockout";
 import { LoginDto } from "./dto/login.dto";
 
 function expiryFrom(value: string): Date {
@@ -42,7 +43,10 @@ export class AuthService {
       },
     });
 
+    const now = new Date();
+
     if (!user || user.status !== "Active") {
+      await verifyPassword(dto.password, await dummyPasswordHash());
       await this.audit.log({
         action: "auth.login",
         entityType: "User",
@@ -52,8 +56,24 @@ export class AuthService {
       throw new UnauthorizedException("Invalid email or password");
     }
 
+    // Reject a locked account before its real hash is touched. The dummy
+    // verification keeps the response time identical to a bad password.
+    if (user.lockedUntil && user.lockedUntil > now) {
+      await verifyPassword(dto.password, await dummyPasswordHash());
+      await this.audit.log({
+        actorId: user.id,
+        action: "auth.login",
+        entityType: "User",
+        entityId: user.id,
+        outcome: "Denied",
+        metadata: { reason: "locked" },
+      });
+      throw new UnauthorizedException("Invalid email or password");
+    }
+
     const valid = await verifyPassword(dto.password, user.passwordHash);
     if (!valid) {
+      await this.registerFailedLogin(user.id, now);
       await this.audit.log({
         actorId: user.id,
         action: "auth.login",
@@ -70,7 +90,10 @@ export class AuthService {
     const session = await this.prisma.session.create({
       data: { userId: user.id, expiresAt, ip: meta.ip, userAgent: meta.userAgent },
     });
-    await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date(), failedLoginCount: 0, lockedUntil: null },
+    });
 
     const accessToken = await this.jwt.signAsync({ sub: user.id, sid: session.id });
     const companyWide = await this.scope.isCompanyWide(
@@ -106,6 +129,42 @@ export class AuthService {
         companyWide,
       },
     };
+  }
+
+  /**
+   * Atomically increment the failure counter and set the lock at the
+   * threshold. An expired lock restarts the count. A concurrent request that
+   * locked the account after it was read makes the UPDATE affect no row, so
+   * the counter can never be pushed past the policy by parallel guesses.
+   */
+  private async registerFailedLogin(userId: string, now: Date): Promise<void> {
+    const lockUntil = new Date(now.getTime() + LOGIN_LOCKOUT.lockDurationMs);
+    const rows = await this.prisma.$queryRaw<{ failedLoginCount: number; lockedUntil: Date | null }[]>`
+      UPDATE "User"
+      SET "failedLoginCount" = CASE
+            WHEN "lockedUntil" IS NOT NULL AND "lockedUntil" <= ${now} THEN 1
+            ELSE "failedLoginCount" + 1
+          END,
+          "lockedUntil" = CASE
+            WHEN "lockedUntil" IS NOT NULL AND "lockedUntil" <= ${now} THEN NULL
+            WHEN "failedLoginCount" + 1 >= ${LOGIN_LOCKOUT.maxFailedAttempts} THEN ${lockUntil}
+            ELSE "lockedUntil"
+          END
+      WHERE "id" = ${userId}
+        AND ("lockedUntil" IS NULL OR "lockedUntil" <= ${now})
+        AND "status" = 'Active'
+      RETURNING "failedLoginCount", "lockedUntil"
+    `;
+    if (rows.length === 0) return; // locked by a parallel request
+    if (rows[0].lockedUntil && rows[0].lockedUntil > now) {
+      await this.audit.log({
+        actorId: userId,
+        action: "auth.account_locked",
+        entityType: "User",
+        entityId: userId,
+        metadata: { failedCount: rows[0].failedLoginCount },
+      });
+    }
   }
 
   async logout(user: AuthUser) {
@@ -184,7 +243,10 @@ export class AuthService {
     }
     const passwordHash = await hashPassword(password);
     await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: record.userId }, data: { passwordHash } }),
+      this.prisma.user.update({
+        where: { id: record.userId },
+        data: { passwordHash, failedLoginCount: 0, lockedUntil: null },
+      }),
       this.prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
       this.prisma.session.updateMany({
         where: { userId: record.userId, revokedAt: null },
