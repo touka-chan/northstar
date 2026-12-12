@@ -224,8 +224,13 @@ export class AuthService {
           expiresAt: new Date(Date.now() + 30 * 60_000),
         },
       });
-      // No mail provider in the foundation yet: the token is logged locally.
-      this.logger.log(`Password reset token for ${user.email}: ${token}`);
+      // No mail provider in the foundation yet: the token is logged locally,
+      // never in production where logs may be read by others.
+      if (process.env.NODE_ENV === "production") {
+        this.logger.log("Password reset requested; no email provider is configured, so no link was sent.");
+      } else {
+        this.logger.log(`Password reset token for ${user.email}: ${token}`);
+      }
       await this.audit.log({
         actorId: user.id,
         action: "auth.password_reset_requested",

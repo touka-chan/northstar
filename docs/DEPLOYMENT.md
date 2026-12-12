@@ -113,6 +113,10 @@ Vercel for the web - the API and DB setup above is unchanged.
 
 - 2026-12-09: Worker renamed `northstar-web` -> `northstar` (`apps/web/wrangler.jsonc`). New URL: https://northstar.lancebradly00.workers.dev . The old `northstar-web` worker still exists on the account. Exact `northstar.workers.dev` is not possible: workers.dev URLs are `<worker>.<account-subdomain>.workers.dev`.
 
+## Password reset
+
+There is no email provider yet, so in production `forgot-password` cannot deliver the reset link (the token is never logged in production). Admins reset passwords with `scripts/rotate-passwords.ts` until an email provider is added. In development and tests the reset token is logged locally so the flow can be exercised.
+
 ## Rotating credentials
 
 The seed password (`Northstar123!`) is for **LOCAL development only** - never use it in production.
