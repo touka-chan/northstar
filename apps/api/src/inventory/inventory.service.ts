@@ -227,7 +227,7 @@ export class InventoryService {
             actorId: actor.id,
             branchId: warehouse.branchId,
             action: "inventory.below_reserved",
-            entityType: "InventoryBalance",
+            entityType: "StockMovement",
             entityId: result.movement.id,
             metadata: {
               product: product.sku,

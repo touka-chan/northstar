@@ -162,6 +162,7 @@ export class AuthService {
         action: "auth.account_locked",
         entityType: "User",
         entityId: userId,
+        outcome: "Denied",
         metadata: { failedCount: rows[0].failedLoginCount },
       });
     }

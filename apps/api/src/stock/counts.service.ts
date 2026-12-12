@@ -125,6 +125,14 @@ export class CountsService {
         this.prisma.stockCountItem.update({ where: { id: line.itemId }, data: { countedQuantity: line.countedQuantity } })
       )
     );
+    await this.audit.log({
+      actorId: actor.id,
+      branchId: count.warehouse.branchId,
+      action: "stock_count.lines_saved",
+      entityType: "StockCount",
+      entityId: count.id,
+      metadata: { number: count.number, lines: dto.lines.length },
+    });
     return this.get(id, actor);
   }
 

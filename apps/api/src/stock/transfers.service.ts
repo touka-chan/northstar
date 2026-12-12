@@ -151,7 +151,14 @@ export class TransfersService {
       data: { status: "Approved", approvedById: actor.id },
       include: TRANSFER_INCLUDE,
     });
-    await this.audit.log({ actorId: actor.id, branchId: transfer.fromWarehouse.branchId, action: "transfer.approved", entityType: "Transfer", entityId: id });
+    await this.audit.log({
+      actorId: actor.id,
+      branchId: transfer.fromWarehouse.branchId,
+      action: "transfer.approved",
+      entityType: "Transfer",
+      entityId: id,
+      metadata: { number: transfer.number },
+    });
     return toTransfer(updated);
   }
 
