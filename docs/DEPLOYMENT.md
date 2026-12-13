@@ -49,6 +49,18 @@ npm run db:seed
 
 The web app has a same-origin proxy at `/api/[...path]` (`apps/web/src/app/api/[...path]/route.ts`) that forwards requests to the API and streams the response back. **The UI does not use it yet** - no behaviour changes for users. It reads the server-side `API_UPSTREAM_URL` if set, otherwise `NEXT_PUBLIC_API_URL`. It forwards only an allowlist of headers, drops cookies and client-supplied forwarding headers, and sends `X-Forwarded-For` from Cloudflare's `CF-Connecting-IP`. Known caveat: when API traffic comes through the Worker, the API sees the Worker's egress as the connection, so `TRUST_PROXY_HOPS` and the per-IP throttle must be re-evaluated before the UI is switched to the proxy (no value is changed now).
 
+### Cookie login mode
+
+`NEXT_PUBLIC_COOKIE_AUTH=1` (build time, like `NEXT_PUBLIC_API_URL`) moves the web session from `localStorage` into an httpOnly cookie set by the same-origin proxy. It is **off by default**; without it the web behaves exactly as before.
+
+To enable: build and deploy the web with `NEXT_PUBLIC_COOKIE_AUTH=1` set in the shell (`$env:NEXT_PUBLIC_COOKIE_AUTH = "1"; npm run deploy`), with `PROXY_SHARED_SECRET` already set on both Render and the Worker. Users must sign in once again after the flag is turned on (the legacy token is discarded).
+
+Cookie: `__Host-northstar_session` over https (`northstar_session` on http dev), `HttpOnly; SameSite=Lax; Path=/; Secure` (https only), no `Domain`, `Max-Age` from the JWT `exp` (8 hours fallback). Unsafe requests (POST/PUT/PATCH/DELETE) must carry an `Origin` equal to the Worker's own origin or they get 403.
+
+Rollback: redeploy the web without the flag and users sign in again; tokens expire in at most 8 hours anyway.
+
+Known limits: no CSP yet, and the per-IP throttle depends on the trusted-proxy headers working.
+
 ### Trusted client IP from the web proxy
 
 When API traffic goes through the web Worker proxy, the API can take the real client IP from the proxy instead of the connection. The Worker sends `x-proxy-auth` (the shared secret) and `x-client-ip` (the client IP, from Cloudflare's `CF-Connecting-IP`), and the API believes the IP only when the secret matches (constant-time comparison) and the value is a single valid IP. It applies to the throttler and to `Session.ip`.

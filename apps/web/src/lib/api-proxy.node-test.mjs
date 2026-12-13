@@ -3,9 +3,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildClearSessionCookie,
+  buildSessionCookie,
   buildUpstreamUrl,
   checkPathSegments,
+  DEFAULT_SESSION_MAX_AGE,
   downstreamResponseHeaders,
+  originAllowed,
+  readCookie,
+  rewriteLoginResponse,
+  sessionMaxAge,
   upstreamRequestHeaders,
 } from "./api-proxy.ts";
 
@@ -142,4 +149,97 @@ test("copies only allowlisted response headers and forces no-store", () => {
   for (const dropped of ["set-cookie", "connection", "transfer-encoding", "x-upstream"]) {
     assert.equal(response.get(dropped), null, `should drop ${dropped}`);
   }
+});
+
+const jwt = (payload) =>
+  [
+    Buffer.from(JSON.stringify({ alg: "none" })).toString("base64url"),
+    Buffer.from(JSON.stringify(payload)).toString("base64url"),
+    "signature",
+  ].join(".");
+
+test("builds the session cookie for https and http with the exp-based Max-Age", () => {
+  const now = 1_700_000_000_000;
+  const token = jwt({ exp: now / 1000 + 3600 });
+  const secure = buildSessionCookie(token, true, now);
+  assert.match(secure, /^__Host-northstar_session=[^.]+\./);
+  assert.match(secure, /; HttpOnly;/);
+  assert.match(secure, /; SameSite=Lax;/);
+  assert.match(secure, /; Path=\/;/);
+  assert.match(secure, /; Max-Age=3600/);
+  assert.match(secure, /; Secure$/);
+  assert.doesNotMatch(secure, /Domain=/);
+
+  const plain = buildSessionCookie(token, false, now);
+  assert.match(plain, /^northstar_session=/);
+  assert.doesNotMatch(plain, /Secure/);
+});
+
+test("falls back to 8 hours when the token is malformed or has no exp", () => {
+  const now = 1_700_000_000_000;
+  assert.equal(sessionMaxAge("not-a-jwt", now), DEFAULT_SESSION_MAX_AGE);
+  assert.equal(sessionMaxAge(jwt({ sub: "u" }), now), DEFAULT_SESSION_MAX_AGE);
+  assert.equal(sessionMaxAge(jwt({ exp: "soon" }), now), DEFAULT_SESSION_MAX_AGE);
+  assert.equal(sessionMaxAge(jwt({ exp: now / 1000 - 10 }), now), 0);
+});
+
+test("clears the cookie with the same name and attributes", () => {
+  assert.equal(
+    buildClearSessionCookie(true),
+    "__Host-northstar_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure"
+  );
+  assert.equal(buildClearSessionCookie(false), "northstar_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0");
+});
+
+test("reads only the exact cookie name", () => {
+  assert.equal(readCookie("a=1; northstar_session=abc; b=2", "northstar_session"), "abc");
+  assert.equal(readCookie("northstar_session_extra=abc", "northstar_session"), null);
+  assert.equal(readCookie(null, "northstar_session"), null);
+  assert.equal(readCookie("northstar_session=", "northstar_session"), null);
+});
+
+test("requires the Worker origin on unsafe methods", () => {
+  const origin = "https://northstar.example.workers.dev";
+  assert.equal(originAllowed("POST", origin, origin), true);
+  assert.equal(originAllowed("PATCH", origin, origin), true);
+  assert.equal(originAllowed("POST", "https://evil.example", origin), false);
+  assert.equal(originAllowed("DELETE", null, origin), false);
+  assert.equal(originAllowed("POST", "not a url", origin), false);
+  assert.equal(originAllowed("GET", null, origin), true);
+  assert.equal(originAllowed("HEAD", "https://evil.example", origin), true);
+});
+
+test("injects the cookie token only when the client sent no Authorization", () => {
+  const withCookie = upstreamRequestHeaders(new Headers({}), undefined, "cookie-token");
+  assert.equal(withCookie.get("authorization"), "Bearer cookie-token");
+
+  const clientWins = upstreamRequestHeaders(new Headers({ authorization: "Bearer client-token" }), undefined, "cookie-token");
+  assert.equal(clientWins.get("authorization"), "Bearer client-token");
+
+  const noCookie = upstreamRequestHeaders(new Headers({}), undefined, null);
+  assert.equal(noCookie.get("authorization"), null);
+});
+
+test("strips accessToken from a 2xx JSON login body and sets the cookie", () => {
+  const now = 1_700_000_000_000;
+  const token = jwt({ exp: now / 1000 + 60 });
+  const result = rewriteLoginResponse(
+    201,
+    "application/json; charset=utf-8",
+    JSON.stringify({ accessToken: token, tokenType: "Bearer", expiresAt: "x", user: { id: "u" } }),
+    false,
+    now
+  );
+  assert.equal(result.setCookie, `northstar_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=60`);
+  const body = JSON.parse(result.body);
+  assert.equal(body.accessToken, undefined);
+  assert.deepEqual(body, { tokenType: "Bearer", expiresAt: "x", user: { id: "u" } });
+});
+
+test("passes non-2xx, non-JSON and tokenless login bodies through untouched", () => {
+  const body = JSON.stringify({ message: "Invalid email or password" });
+  assert.deepEqual(rewriteLoginResponse(401, "application/json", body, false), { body, setCookie: null });
+  assert.deepEqual(rewriteLoginResponse(201, "text/plain", "hello", false), { body: "hello", setCookie: null });
+  const tokenless = JSON.stringify({ ok: true });
+  assert.deepEqual(rewriteLoginResponse(200, "application/json", tokenless, false), { body: tokenless, setCookie: null });
 });

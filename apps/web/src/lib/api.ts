@@ -6,8 +6,12 @@
  *  - Demo mode: no API running, so the local RBAC/scope constants are used.
  */
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+/** Build-time flag: with "1" the session cookie is used through the same-origin proxy. */
+export const COOKIE_AUTH = process.env.NEXT_PUBLIC_COOKIE_AUTH === "1";
+export const API_URL = COOKIE_AUTH ? "/api" : process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
 export const TOKEN_KEY = "northstar-token";
+/** Fixed non-secret stand-in for the token in cookie mode. Never sent as a header. */
+export const COOKIE_TOKEN = "cookie-session";
 
 export interface ApiBranch {
   id: string;
@@ -50,7 +54,7 @@ export async function apiFetch<T>(
     method: options.method ?? "GET",
     headers: {
       ...(options.body ? { "content-type": "application/json" } : {}),
-      ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
+      ...(options.token && options.token !== COOKIE_TOKEN ? { authorization: `Bearer ${options.token}` } : {}),
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
     cache: "no-store",

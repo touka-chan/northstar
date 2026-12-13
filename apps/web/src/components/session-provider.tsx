@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { can as canDo, PERSONAS, type Permission, type Persona, type Role } from "@/lib/access";
-import { ApiError, apiFetch, readToken, writeToken, type ApiUser, type LoginResponse } from "@/lib/api";
+import { ApiError, apiFetch, COOKIE_AUTH, COOKIE_TOKEN, readToken, writeToken, type ApiUser, type LoginResponse } from "@/lib/api";
 
 export type ApiStatus = "checking" | "online" | "offline";
 
@@ -59,7 +59,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // Demo mode only: remember the last local role.
   useEffect(() => {
-    if (readToken()) return;
+    if (COOKIE_AUTH || readToken()) return;
     try {
       const saved = window.localStorage.getItem(ROLE_KEY) as Role | null;
       if (saved && saved in PERSONAS) setRoleState(saved);
@@ -68,8 +68,36 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Cookie mode: the httpOnly cookie is the session; drop any legacy token.
+  useEffect(() => {
+    if (!COOKIE_AUTH) return;
+    writeToken(null);
+    let cancelled = false;
+    apiFetch<ApiUser>("/auth/me")
+      .then((user) => {
+        if (cancelled) return;
+        setTokenState(COOKIE_TOKEN);
+        setApiUser(user);
+        setRoleState(roleFromApi(user));
+        setApiStatus("online");
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setTokenState(null);
+        if (error instanceof ApiError && error.status === 401) {
+          setApiStatus("online");
+        } else {
+          setApiStatus("offline");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Resume an API session when a token is stored.
   useEffect(() => {
+    if (COOKIE_AUTH) return;
     const stored = readToken();
     setTokenState(stored);
     if (!stored) {
@@ -113,9 +141,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         method: "POST",
         body: { email, password },
       });
-      writeToken(result.accessToken);
-      setTokenState(result.accessToken);
-      setApiUser(result.user);
+      if (COOKIE_AUTH) {
+        setTokenState(COOKIE_TOKEN);
+        setApiUser(result.user ?? (await apiFetch<ApiUser>("/auth/me")));
+      } else {
+        writeToken(result.accessToken);
+        setTokenState(result.accessToken);
+        setApiUser(result.user);
+      }
       setRoleState(roleFromApi(result.user));
       setApiStatus("online");
       return { ok: true };
@@ -130,12 +163,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    const token = readToken();
-    if (token) {
+    if (COOKIE_AUTH) {
       try {
-        await apiFetch("/auth/logout", { method: "POST", token });
+        await apiFetch("/auth/logout", { method: "POST" });
       } catch {
         /* best effort: clear locally anyway */
+      }
+    } else {
+      const token = readToken();
+      if (token) {
+        try {
+          await apiFetch("/auth/logout", { method: "POST", token });
+        } catch {
+          /* best effort: clear locally anyway */
+        }
       }
     }
     writeToken(null);
