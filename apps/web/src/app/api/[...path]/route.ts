@@ -37,7 +37,7 @@ async function proxy(request: NextRequest, context: Context): Promise<Response> 
   try {
     const upstream = await fetch(buildUpstreamUrl(base, path, request.nextUrl.search), {
       method: request.method,
-      headers: upstreamRequestHeaders(request.headers),
+      headers: upstreamRequestHeaders(request.headers, process.env.PROXY_SHARED_SECRET),
       body: hasBody ? request.body : undefined,
       redirect: "manual",
       signal: controller.signal,

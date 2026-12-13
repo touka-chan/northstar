@@ -49,6 +49,12 @@ npm run db:seed
 
 The web app has a same-origin proxy at `/api/[...path]` (`apps/web/src/app/api/[...path]/route.ts`) that forwards requests to the API and streams the response back. **The UI does not use it yet** - no behaviour changes for users. It reads the server-side `API_UPSTREAM_URL` if set, otherwise `NEXT_PUBLIC_API_URL`. It forwards only an allowlist of headers, drops cookies and client-supplied forwarding headers, and sends `X-Forwarded-For` from Cloudflare's `CF-Connecting-IP`. Known caveat: when API traffic comes through the Worker, the API sees the Worker's egress as the connection, so `TRUST_PROXY_HOPS` and the per-IP throttle must be re-evaluated before the UI is switched to the proxy (no value is changed now).
 
+### Trusted client IP from the web proxy
+
+When API traffic goes through the web Worker proxy, the API can take the real client IP from the proxy instead of the connection. The Worker sends `x-proxy-auth` (the shared secret) and `x-client-ip` (the client IP, from Cloudflare's `CF-Connecting-IP`), and the API believes the IP only when the secret matches (constant-time comparison) and the value is a single valid IP. It applies to the throttler and to `Session.ip`.
+
+The secret must be set in **two places**: the Render environment variable `PROXY_SHARED_SECRET` and a Cloudflare Worker secret (set with `wrangler secret put PROXY_SHARED_SECRET`, never committed). It must be at least 32 random characters; rotating it means updating both. With it unset nothing changes: the headers are ignored and `req.ip` (plus `TRUST_PROXY_HOPS`) is used as before.
+
 ### Client IP behind a proxy
 
 The API reads the client IP from Express' `req.ip`, which feeds the throttler, the login lockout and `Session.ip`. Behind a proxy this is the proxy's address unless the number of trusted hops is configured with `TRUST_PROXY_HOPS` (a non-negative integer). On Render, with the browser talking straight to the API, set `TRUST_PROXY_HOPS=1`. If another proxy is placed in front of the API (for example a Cloudflare Worker), re-evaluate it: there are more hops, and a forged `X-Forwarded-For` header is a real risk, so only increase it to the exact number of proxies you control. Leaving it unset (or `0`) keeps the previous behaviour - all clients share one throttle bucket and `Session.ip` records the proxy. Only the configured hops from the right of `X-Forwarded-For` are trusted; the API never uses `trust proxy = true`.

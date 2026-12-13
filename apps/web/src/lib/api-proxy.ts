@@ -5,6 +5,11 @@
  * plus the validated path segments and the original query string. Headers are
  * copied from an allowlist only.
  */
+import { isIP } from "node:net";
+
+/** Request headers the API trusts only together with the shared secret. */
+export const PROXY_AUTH_HEADER = "x-proxy-auth";
+export const CLIENT_IP_HEADER = "x-client-ip";
 
 /** Request headers forwarded to the API (the API reads authorization and user-agent; the rest are transport). */
 export const FORWARDED_REQUEST_HEADERS = [
@@ -67,9 +72,10 @@ export function buildUpstreamUrl(base: string, segments: string[], search = ""):
 /**
  * Copy only the allowlisted request headers. The client IP is taken from
  * CF-Connecting-IP (set by Cloudflare) and sent upstream as X-Forwarded-For;
- * every client-supplied forwarding header is dropped.
+ * every client-supplied forwarding header is dropped. With `proxySecret`, the
+ * Worker also vouches for the client IP with X-Proxy-Auth / X-Client-IP.
  */
-export function upstreamRequestHeaders(headers: Headers): Headers {
+export function upstreamRequestHeaders(headers: Headers, proxySecret?: string): Headers {
   const forwarded = new Headers();
   for (const name of FORWARDED_REQUEST_HEADERS) {
     const value = headers.get(name);
@@ -77,6 +83,10 @@ export function upstreamRequestHeaders(headers: Headers): Headers {
   }
   const clientIp = headers.get("cf-connecting-ip");
   if (clientIp) forwarded.set("x-forwarded-for", clientIp);
+  if (proxySecret) {
+    forwarded.set(PROXY_AUTH_HEADER, proxySecret);
+    if (clientIp && isIP(clientIp) !== 0) forwarded.set(CLIENT_IP_HEADER, clientIp);
+  }
   return forwarded;
 }
 
