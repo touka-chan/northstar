@@ -35,9 +35,9 @@ npm run restore -- --confirm --file .backups/<file> --wipe --confirm-database-na
 # Apply migrations (prompts, asks you to confirm a backup was taken)
 npm run migrate:prod -- --confirm
 
-# Rotate every password (prompts, keeps its NODE_ENV/--confirm rules)
+# Rotate every password (prompts, prints the target, asks for the database name)
 $env:NODE_ENV = "production"
-npx ts-node scripts/rotate-passwords.ts --confirm
+npx ts-node scripts/rotate-passwords.ts --confirm --confirm-database-name <database name>
 Remove-Item Env:NODE_ENV
 ```
 

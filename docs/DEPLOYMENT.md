@@ -154,10 +154,10 @@ To rotate every user password and revoke all sessions against Supabase:
 ```powershell
 cd C:\dev\northstar-erp\apps\api
 $env:NODE_ENV = "production"
-npx ts-node scripts/rotate-passwords.ts --confirm
+npx ts-node scripts/rotate-passwords.ts --confirm --confirm-database-name <database name>
 Remove-Item Env:NODE_ENV
 ```
-It prompts for the database credentials (session pooler, port 5432) when `DATABASE_URL` is not set; setting it in the environment still works for automation.
+It prompts for the database credentials (session pooler, port 5432) when `DATABASE_URL` is not set; setting it in the environment still works for automation. It prints the target host and database name and requires the database name to be confirmed (the flag above, or an interactive prompt).
 
 The new plaintext passwords are written to the git-ignored `.secrets/rotated-passwords.csv` (email,password). Distribute them securely and delete the file afterwards.
 
