@@ -27,6 +27,7 @@ npm run db:seed
 ```
 
 4. Never commit these URLs. Keep them in the host dashboards only.
+5. The free plan has no automatic backups: take one before every migration (see [BACKUP-RESTORE.md](BACKUP-RESTORE.md)).
 
 ## 2. Render (API)
 

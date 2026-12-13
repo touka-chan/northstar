@@ -14,6 +14,9 @@
     "db:seed": "ts-node prisma/seed.ts",
     "db:dev": "ts-node scripts/dev-db.ts",
     "test:e2e": "jest --config jest.config.js --runInBand",
+    "backup": "ts-node scripts/backup-db.ts",
+    "backup:verify": "ts-node scripts/backup-db.ts --verify",
+    "restore": "ts-node scripts/restore-db.ts",
     "db:test": "ts-node scripts/test-db.ts"
   },
   "dependencies": {
