@@ -21,7 +21,8 @@ export class AuditService {
   async log(entry: AuditEntry, tx?: Prisma.TransactionClient): Promise<void> {
     // Test hook: e2e tests set AUDIT_FAIL_SENTINEL and embed it in one
     // fixture to prove the change rolls back when the audit write fails.
-    const sentinel = process.env.AUDIT_FAIL_SENTINEL;
+    // Inert in production: the variable is ignored entirely there.
+    const sentinel = process.env.NODE_ENV === "production" ? undefined : process.env.AUDIT_FAIL_SENTINEL;
     if (sentinel && `${entry.entityId ?? ""} ${JSON.stringify(entry.metadata ?? {})}`.includes(sentinel)) {
       throw new Error("Audit write failed (test hook)");
     }
