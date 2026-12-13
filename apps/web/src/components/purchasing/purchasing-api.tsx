@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { purchasingApi, type ApiPurchaseOrder, type ReceiptLineInput } from "@/lib/purchasing-api";
 import { useSession } from "@/components/session-provider";
@@ -16,7 +16,7 @@ import { useToast } from "@/components/ui/toast";
 import { IconArrowLeft, IconSearch } from "@/components/ui/icons";
 import { formatInt, formatPHP } from "@/lib/format";
 import { isoLabel } from "@/lib/sales";
-import { usePurchaseOrders, type PurchaseOrders } from "./use-purchase-orders";
+import { usePurchaseOrders } from "./use-purchase-orders";
 
 const dateLabel = (iso: string | null) => (iso ? isoLabel(iso.slice(0, 10)) : "—");
 

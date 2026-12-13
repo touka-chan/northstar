@@ -1,4 +1,4 @@
-import { Controller, ForbiddenException, Get, NotFoundException, Query } from "@nestjs/common";
+import { Controller, Get, NotFoundException, Query } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { BranchScopeService } from "../common/common.module";

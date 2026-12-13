@@ -12,6 +12,7 @@ npm install
 npm run dev        # http://localhost:3000
 npm run build      # production build + typecheck
 npm run typecheck
+npm run lint       # ESLint (Next.js recommended + TypeScript; warnings do not fail)
 ```
 
 ## What is implemented

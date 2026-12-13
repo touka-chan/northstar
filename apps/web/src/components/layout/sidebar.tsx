@@ -8,7 +8,6 @@ import { branchLabel } from "@/lib/scope";
 import { SEARCH_ENTRIES } from "@/lib/modules";
 import {
   IconArrowUpRight,
-  IconBell,
   IconBuilding,
   IconCheck,
   IconChevronDown,
