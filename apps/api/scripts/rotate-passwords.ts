@@ -6,19 +6,22 @@
  * .secrets/rotated-passwords.csv and revokes every session.
  *
  * Usage (from apps/api):
- *   $env:DATABASE_URL = "<connection string>"
- *   $env:NODE_ENV = "development"
- *   npx ts-node scripts/rotate-passwords.ts --confirm
+ *   $env:NODE_ENV = "production"
+ *   npx ts-node scripts/rotate-passwords.ts --confirm --confirm-database-name <database name>
  *
- * Refuses to run without NODE_ENV and --confirm.
+ * Refuses to run without NODE_ENV and --confirm, prints the target host and
+ * database name, and requires the database name to be confirmed (flag or prompt).
  */
 import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
+import readline from "node:readline";
 import { randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "../src/auth/password";
+import { resolveDatabaseUrl } from "./credentials";
+import { databaseName, describeTarget } from "./backup-lib";
 
 const confirmed = process.argv.includes("--confirm");
 if (!process.env.NODE_ENV || !confirmed) {
@@ -26,15 +29,32 @@ if (!process.env.NODE_ENV || !confirmed) {
   process.exit(1);
 }
 
-const connectionString = process.env.DATABASE_URL;
-if (!connectionString) {
-  console.error("DATABASE_URL is required");
-  process.exit(1);
+let prisma: PrismaClient | undefined;
+
+function argument(name: string): string | undefined {
+  const index = process.argv.indexOf(name);
+  return index >= 0 ? process.argv[index + 1] : undefined;
 }
 
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+async function ask(question: string): Promise<string> {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return (await new Promise<string>((resolve) => rl.question(question, resolve))).trim();
+  } finally {
+    rl.close();
+  }
+}
 
 async function main() {
+  const connectionString = await resolveDatabaseUrl();
+  console.log(`Target: ${describeTarget(connectionString)}`);
+  const expected = databaseName(connectionString);
+  const supplied = argument("--confirm-database-name") ?? (await ask(`Type the database name (${expected}) to continue: `));
+  if (supplied !== expected) {
+    throw new Error("Database name confirmation did not match; no change was made");
+  }
+
+  prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   const users = await prisma.user.findMany({ select: { email: true }, orderBy: { email: "asc" } });
   if (users.length === 0) {
     console.log("users updated: 0");
@@ -79,5 +99,5 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await prisma?.$disconnect();
   });

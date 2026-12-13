@@ -17,7 +17,6 @@ import { promises as fs } from "node:fs";
 import {
   connect,
   createBackupWriter,
-  databaseUrl,
   defaultBackupDir,
   exportTables,
   columnsByTable,
@@ -25,11 +24,13 @@ import {
   latestMigration,
   primaryKeyColumns,
   quoteIdentifier,
+  readHeader,
   streamRows,
   verifyBackup,
   type BackupManifest,
   type ManifestTable,
 } from "./backup-lib";
+import { resolveDatabaseUrl, resolvePassphrase } from "./credentials";
 
 function argument(name: string): string | undefined {
   const index = process.argv.indexOf(name);
@@ -37,7 +38,9 @@ function argument(name: string): string | undefined {
 }
 
 async function verify(file: string): Promise<void> {
-  const { header, manifest } = await verifyBackup(file, process.env.BACKUP_PASSPHRASE);
+  const { header } = await readHeader(file);
+  const passphrase = header.encrypted ? await resolvePassphrase() : undefined;
+  const { manifest } = await verifyBackup(file, passphrase);
   console.log(
     `OK ${path.basename(file)}: checksum valid, ${manifest.tables.length} tables, ${manifest.totalRows} rows, ` +
       `migration ${manifest.migration ?? "none"}, created ${manifest.createdAt}, ${header.encrypted ? "encrypted" : "plain"}`
@@ -49,8 +52,7 @@ async function backup(): Promise<void> {
     throw new Error("Refusing to run without --confirm");
   }
   const encrypt = process.argv.includes("--encrypt");
-  const passphrase = encrypt ? process.env.BACKUP_PASSPHRASE : undefined;
-  if (encrypt && !passphrase) throw new Error("BACKUP_PASSPHRASE is required for encrypted backups");
+  const passphrase = encrypt ? await resolvePassphrase({ confirm: true }) : undefined;
 
   const outDir = argument("--out") ?? defaultBackupDir();
   await fs.mkdir(outDir, { recursive: true });
@@ -60,7 +62,7 @@ async function backup(): Promise<void> {
     throw new Error(`Backup already exists: ${path.basename(finalPath)}`);
   }
 
-  const client = await connect(databaseUrl());
+  const client = await connect(await resolveDatabaseUrl());
   let manifest: BackupManifest;
   try {
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");

@@ -12,33 +12,36 @@ The production database is Supabase Postgres on the free plan, which has **no au
 
 ## Commands (PowerShell, from `apps/api`)
 
-Set the connection string only for the current session and remove it afterwards. Placeholders only - never paste real values into a shell history or a document.
+The scripts prompt for host, port, database, user and password when `DATABASE_URL` is not set (the password is typed hidden). Setting `DATABASE_URL` in the environment still works for automation. The transaction pooler (port 6543) is refused: use the session pooler on 5432. Placeholders only - never paste real values into a shell history or a document.
 
 ```powershell
 cd C:\dev\northstar-erp\apps\api
-$env:DATABASE_URL = "<Supabase session pooler connection string>"
 
 # Plain backup (writes to the git-ignored .backups/)
 npm run backup -- --confirm
 
-# Encrypted backup (AES-256-GCM, scrypt key from the passphrase)
-$env:BACKUP_PASSPHRASE = "<long passphrase>"
+# Encrypted backup (AES-256-GCM, scrypt key): asks for the passphrase twice
 npm run backup -- --confirm --encrypt
 
 # Verify a file (checksum + manifest, no database connection)
 npm run backup:verify -- .backups/northstar-YYYYMMDD-HHMMSS.ndjson
 
-# Restore into an empty database
+# Restore into an empty database (prompts for the credentials)
 npm run restore -- --confirm --file .backups/northstar-YYYYMMDD-HHMMSS.ndjson
 
 # Replace an existing database (prints host and database name, asks for the name)
 npm run restore -- --confirm --file .backups/<file> --wipe --confirm-database-name <database name>
 
-Remove-Item Env:DATABASE_URL
-Remove-Item Env:BACKUP_PASSPHRASE
+# Apply migrations (prompts, asks you to confirm a backup was taken)
+npm run migrate:prod -- --confirm
+
+# Rotate every password (prompts, prints the target, asks for the database name)
+$env:NODE_ENV = "production"
+npx ts-node scripts/rotate-passwords.ts --confirm --confirm-database-name <database name>
+Remove-Item Env:NODE_ENV
 ```
 
-`--file` is required for restore. `--encrypt` needs `BACKUP_PASSPHRASE`; restoring or verifying an encrypted file needs it too. `--confirm-database-name` is the non-interactive form of the wipe confirmation (used by tests).
+`--file` is required for restore. `--encrypt` needs a passphrase (or `BACKUP_PASSPHRASE`); restoring or verifying an encrypted file needs it too. `--confirm-database-name` is the non-interactive form of the wipe confirmation (used by tests). `migrate:prod` also accepts `--yes-backup-taken` for automation.
 
 ## Where to store backups
 

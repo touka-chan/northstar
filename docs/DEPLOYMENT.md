@@ -16,14 +16,15 @@ All commands run from the repository root unless stated.
    - **Connection pooling** URL (port 6543) for the API runtime. Append `?pgbouncer=true` when the
      driver needs it: `postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres?pgbouncer=true`
    - **Direct connection** URL (port 5432) for migrations and seeding.
-3. Apply the schema from `apps/api`:
+3. Apply the schema from `apps/api` (it prompts for host, port, database, user and password; `DATABASE_URL` in the environment still works for automation):
 
-```bash
+```powershell
 cd apps/api
-$env:DATABASE_URL = "<direct connection>"
-npx prisma migrate deploy
+npm run migrate:prod -- --confirm
 # optional demo data
+$env:DATABASE_URL = "<direct connection>"
 npm run db:seed
+Remove-Item Env:DATABASE_URL
 ```
 
 4. Never commit these URLs. Keep them in the host dashboards only.
@@ -152,12 +153,11 @@ To rotate every user password and revoke all sessions against Supabase:
 
 ```powershell
 cd C:\dev\northstar-erp\apps\api
-$env:DATABASE_URL = "<Supabase session pooler connection string, port 5432>"
 $env:NODE_ENV = "production"
-npx ts-node scripts/rotate-passwords.ts --confirm
-Remove-Item Env:DATABASE_URL
+npx ts-node scripts/rotate-passwords.ts --confirm --confirm-database-name <database name>
 Remove-Item Env:NODE_ENV
 ```
+It prompts for the database credentials (session pooler, port 5432) when `DATABASE_URL` is not set; setting it in the environment still works for automation. It prints the target host and database name and requires the database name to be confirmed (the flag above, or an interactive prompt).
 
 The new plaintext passwords are written to the git-ignored `.secrets/rotated-passwords.csv` (email,password). Distribute them securely and delete the file afterwards.
 
