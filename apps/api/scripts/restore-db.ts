@@ -18,13 +18,14 @@ import {
   backupLines,
   connect,
   databaseName,
-  databaseUrl,
   describeTarget,
   foreignKeyOrder,
   latestMigration,
   quoteIdentifier,
+  readHeader,
   verifyBackup,
 } from "./backup-lib";
+import { resolveDatabaseUrl, resolvePassphrase } from "./credentials";
 import type { Client } from "pg";
 
 function argument(name: string): string | undefined {
@@ -62,9 +63,11 @@ async function restore(): Promise<void> {
   if (!process.argv.includes("--confirm")) throw new Error("Refusing to run without --confirm");
 
   // Verification happens before any database connection.
-  const { manifest } = await verifyBackup(file, process.env.BACKUP_PASSPHRASE);
+  const { header } = await readHeader(file);
+  const passphrase = header.encrypted ? await resolvePassphrase() : undefined;
+  const { manifest } = await verifyBackup(file, passphrase);
 
-  const url = databaseUrl();
+  const url = await resolveDatabaseUrl();
   const client = await connect(url);
   try {
     const current = await latestMigration(client);
@@ -117,7 +120,7 @@ async function restore(): Promise<void> {
         pending = undefined;
       };
 
-      for await (const line of backupLines(file, process.env.BACKUP_PASSPHRASE)) {
+      for await (const line of backupLines(file, passphrase)) {
         const parsed = JSON.parse(line) as { type?: string; table?: string; columns?: string[]; row?: (string | null)[] };
         if (parsed.type === "manifest") continue;
         if (parsed.table !== undefined) {

@@ -19,6 +19,7 @@ import { randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "../src/auth/password";
+import { resolveDatabaseUrl } from "./credentials";
 
 const confirmed = process.argv.includes("--confirm");
 if (!process.env.NODE_ENV || !confirmed) {
@@ -26,15 +27,11 @@ if (!process.env.NODE_ENV || !confirmed) {
   process.exit(1);
 }
 
-const connectionString = process.env.DATABASE_URL;
-if (!connectionString) {
-  console.error("DATABASE_URL is required");
-  process.exit(1);
-}
-
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+let prisma: PrismaClient | undefined;
 
 async function main() {
+  const connectionString = await resolveDatabaseUrl();
+  prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   const users = await prisma.user.findMany({ select: { email: true }, orderBy: { email: "asc" } });
   if (users.length === 0) {
     console.log("users updated: 0");
@@ -79,5 +76,5 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await prisma?.$disconnect();
   });
