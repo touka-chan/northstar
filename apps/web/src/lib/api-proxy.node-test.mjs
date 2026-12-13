@@ -94,6 +94,37 @@ test("sets no x-forwarded-for when CF-Connecting-IP is absent", () => {
   assert.equal(forwarded.get("accept"), "text/plain");
 });
 
+test("drops client-supplied x-proxy-auth and x-client-ip", () => {
+  const incoming = new Headers({
+    "x-proxy-auth": "client-chosen",
+    "x-client-ip": "198.51.100.1",
+    "cf-connecting-ip": "203.0.113.9",
+  });
+  const forwarded = upstreamRequestHeaders(incoming);
+  assert.equal(forwarded.get("x-proxy-auth"), null);
+  assert.equal(forwarded.get("x-client-ip"), null);
+  assert.equal(forwarded.get("x-forwarded-for"), "203.0.113.9");
+});
+
+test("adds the proxy headers only with a server-side secret and a valid CF-Connecting-IP", () => {
+  const secret = "server-side-secret-value";
+  const valid = upstreamRequestHeaders(new Headers({ "cf-connecting-ip": "203.0.113.9", "x-proxy-auth": "client-chosen" }), secret);
+  assert.equal(valid.get("x-proxy-auth"), secret);
+  assert.equal(valid.get("x-client-ip"), "203.0.113.9");
+
+  const invalid = upstreamRequestHeaders(new Headers({ "cf-connecting-ip": "not-an-ip" }), secret);
+  assert.equal(invalid.get("x-proxy-auth"), secret);
+  assert.equal(invalid.get("x-client-ip"), null);
+
+  const missing = upstreamRequestHeaders(new Headers({}), secret);
+  assert.equal(missing.get("x-proxy-auth"), secret);
+  assert.equal(missing.get("x-client-ip"), null);
+
+  const noSecret = upstreamRequestHeaders(new Headers({ "cf-connecting-ip": "203.0.113.9" }));
+  assert.equal(noSecret.get("x-proxy-auth"), null);
+  assert.equal(noSecret.get("x-client-ip"), null);
+});
+
 test("copies only allowlisted response headers and forces no-store", () => {
   const upstream = new Headers({
     "content-type": "application/json",

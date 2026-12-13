@@ -4,6 +4,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { ValidationPipe, Logger } from "@nestjs/common";
 import helmet from "helmet";
 import { AppModule } from "./app.module";
+import { assertProxySecret } from "./common/client-ip";
 
 /**
  * Number of proxy hops in front of the API whose X-Forwarded-For entries are
@@ -23,6 +24,7 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const hops = trustProxyHops(process.env.TRUST_PROXY_HOPS);
   if (hops > 0) app.set("trust proxy", hops);
+  assertProxySecret(process.env.PROXY_SHARED_SECRET);
   app.use(helmet());
   app.setGlobalPrefix("api");
   app.enableCors({

@@ -4,6 +4,7 @@ import type { Request } from "express";
 import { Public } from "../common/decorators/public.decorator";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import type { AuthUser } from "../common/auth-user";
+import { getClientIp } from "../common/client-ip";
 import { AuthService } from "./auth.service";
 import { LoginDto } from "./dto/login.dto";
 import { ForgotPasswordDto } from "./dto/forgot-password.dto";
@@ -18,7 +19,7 @@ export class AuthController {
   @Post("login")
   login(@Body() dto: LoginDto, @Req() request: Request) {
     return this.auth.login(dto, {
-      ip: request.ip,
+      ip: getClientIp(request),
       userAgent: request.headers["user-agent"],
     });
   }
