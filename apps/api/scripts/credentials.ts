@@ -60,52 +60,74 @@ async function ask(question: string, io: PromptIo): Promise<string> {
   }
 }
 
+// eslint-disable-next-line no-control-regex -- ANSI escape sequences are control characters by definition
+const ANSI_SEQUENCE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1bO[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)|\x1b[@-_]/g;
+
+/** Drops cursor/function-key escape sequences so they are never inserted. */
+function stripAnsi(text: string): string {
+  return text.replace(ANSI_SEQUENCE, "");
+}
+
 /**
- * A hidden prompt: the typed characters are never written to the output.
- * The terminal's raw mode is restored on answer, cancellation or error.
+ * A hidden prompt read directly from the input stream: the label is written
+ * once and no typed or pasted character is ever echoed. Raw mode is restored
+ * on answer, cancellation or error, and the input is paused afterwards so a
+ * later visible prompt can resume it.
  */
 export async function promptHidden(label: string, io: PromptIo = DEFAULT_IO()): Promise<string> {
-  const tty = Boolean(io.input.isTTY) && typeof io.input.setRawMode === "function";
-  const rl = readline.createInterface({ input: io.input, output: io.output, terminal: tty });
-  const mutable = rl as unknown as { _writeToOutput: (text: string) => void };
-  mutable._writeToOutput = () => {};
+  const { input, output } = io;
+  const tty = Boolean(input.isTTY) && typeof input.setRawMode === "function";
 
-  io.output.write(label);
-  let cleanup = () => {};
+  output.write(label);
+  if (tty) input.setRawMode!(true);
+  input.resume?.();
+
+  const characters: string[] = [];
   try {
-    if (tty) io.input.setRawMode!(true);
     return await new Promise<string>((resolve, reject) => {
       let settled = false;
-      const fail = (message: string) => {
-        if (!settled) {
-          settled = true;
-          reject(new Error(message));
+      const settle = (complete: () => void) => {
+        if (settled) return;
+        settled = true;
+        input.removeListener("data", onData);
+        input.removeListener("end", onGone);
+        input.removeListener("close", onGone);
+        input.removeListener("error", onGone);
+        complete();
+      };
+      const onGone = () => settle(() => reject(new Error("Input closed")));
+      const onData = (chunk: Buffer | string) => {
+        // Code-point iteration keeps surrogate pairs and multi-byte characters whole.
+        for (const character of stripAnsi(chunk.toString())) {
+          if (character === "\r" || character === "\n") {
+            settle(() => resolve(characters.join("")));
+            return;
+          }
+          if (character === "\x7f" || character === "\b") {
+            characters.pop();
+            continue;
+          }
+          if (character === "\x03") {
+            settle(() => reject(new Error("Cancelled")));
+            return;
+          }
+          if (character === "\x04") {
+            if (characters.length === 0) settle(() => reject(new Error("Input closed")));
+            continue;
+          }
+          if (character < " ") continue; // other control characters are ignored
+          characters.push(character);
         }
       };
-      rl.question("", (value) => {
-        if (!settled) {
-          settled = true;
-          resolve(value);
-        }
-      });
-      rl.on("SIGINT", () => {
-        fail("Cancelled");
-        rl.close();
-      });
-      rl.on("close", () => fail("Input closed"));
-      const onInputGone = () => fail("Input closed");
-      io.input.on("close", onInputGone);
-      io.input.on("error", onInputGone);
-      cleanup = () => {
-        io.input.removeListener("close", onInputGone);
-        io.input.removeListener("error", onInputGone);
-      };
+      input.on("data", onData);
+      input.on("end", onGone);
+      input.on("close", onGone);
+      input.on("error", onGone);
     });
   } finally {
-    cleanup();
-    rl.close();
-    if (tty) io.input.setRawMode!(false);
-    io.output.write("\n");
+    if (tty) input.setRawMode!(false);
+    input.pause?.();
+    output.write("\n");
   }
 }
 
