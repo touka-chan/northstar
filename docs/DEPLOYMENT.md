@@ -45,6 +45,10 @@ npm run db:seed
 4. Deploy. Free instances sleep when idle; the first request after sleep is slow.
 5. Verify: `https://<render-app>.onrender.com/api/health` returns `{"status":"ok","database":"up"}`.
 
+### Client IP behind a proxy
+
+The API reads the client IP from Express' `req.ip`, which feeds the throttler, the login lockout and `Session.ip`. Behind a proxy this is the proxy's address unless the number of trusted hops is configured with `TRUST_PROXY_HOPS` (a non-negative integer). On Render, with the browser talking straight to the API, set `TRUST_PROXY_HOPS=1`. If another proxy is placed in front of the API (for example a Cloudflare Worker), re-evaluate it: there are more hops, and a forged `X-Forwarded-For` header is a real risk, so only increase it to the exact number of proxies you control. Leaving it unset (or `0`) keeps the previous behaviour - all clients share one throttle bucket and `Session.ip` records the proxy. Only the configured hops from the right of `X-Forwarded-For` are trusted; the API never uses `trust proxy = true`.
+
 ### Login lockout
 
 On top of the per-IP `LOGIN_THROTTLE_LIMIT`, an account locks for **15 minutes after 5 consecutive failed password attempts**. A successful login, password reset, or credential rotation clears the counter and the lock; the lock also auto-expires, so no admin unlock endpoint is needed. The `20261213120000_login_lockout` Prisma migration must be applied manually **before deploying the API**; back up the `User` table first.

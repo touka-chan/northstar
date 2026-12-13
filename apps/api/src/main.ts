@@ -1,11 +1,28 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { ValidationPipe, Logger } from "@nestjs/common";
 import helmet from "helmet";
 import { AppModule } from "./app.module";
 
+/**
+ * Number of proxy hops in front of the API whose X-Forwarded-For entries are
+ * trusted. Unset or 0 keeps Express' default (no trusted proxy). The header is
+ * never trusted blindly: only the configured hops from the right count.
+ */
+function trustProxyHops(value: string | undefined): number {
+  if (value === undefined || value.trim() === "") return 0;
+  const hops = Number(value);
+  if (!Number.isInteger(hops) || hops < 0) {
+    throw new Error("TRUST_PROXY_HOPS must be a non-negative integer");
+  }
+  return hops;
+}
+
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const hops = trustProxyHops(process.env.TRUST_PROXY_HOPS);
+  if (hops > 0) app.set("trust proxy", hops);
   app.use(helmet());
   app.setGlobalPrefix("api");
   app.enableCors({
