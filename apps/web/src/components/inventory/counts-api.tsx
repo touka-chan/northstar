@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { stockApi, type ApiStockCount } from "@/lib/stock-api";
@@ -222,7 +221,6 @@ export function ApiCountSheet({ number }: { number: string }) {
 }
 
 function ApiCountSheetForm({ count, data }: { count: ApiStockCount; data: Counts }) {
-  const router = useRouter();
   const { toast } = useToast();
   const postKey = useRef<string>(globalThis.crypto?.randomUUID?.() ?? `cnt-${Date.now()}`);
   const [values, setValues] = useState<Record<string, string>>(() =>

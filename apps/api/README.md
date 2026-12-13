@@ -62,6 +62,7 @@ Purchasing Officer, `ben.tan@northstar.ph` = Branch Manager.)
 | `npm run dev` | Build and start the API |
 | `npm run build` | Compile to `dist/` |
 | `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint (typescript-eslint recommended; warnings do not fail) |
 | `npm run prisma:migrate` | Create/apply migrations |
 | `npm run db:seed` | Reset and seed demo data |
 | `npm run db:dev` | Run an embedded PostgreSQL for local development (no Docker/admin) |

@@ -72,7 +72,6 @@ const PERMISSIONS = [
 ] as const;
 
 const READS = PERMISSIONS.filter((permission) => permission.endsWith(".read"));
-const WRITES = PERMISSIONS.filter((permission) => !permission.endsWith(".read"));
 
 const ROLE_PERMISSIONS: Record<RoleName, string[]> = {
   "Company Owner": [...PERMISSIONS],

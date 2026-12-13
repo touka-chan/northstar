@@ -1,4 +1,3 @@
-import { Type } from "class-transformer";
 import { IsDateString, IsOptional, IsString } from "class-validator";
 
 export class ReportQueryDto {

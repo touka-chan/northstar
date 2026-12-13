@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/lib/api";
-import { salesApi, type ApiSalesOrder, type DispatchLineInput } from "@/lib/sales-api";import { useSession } from "@/components/session-provider";
+import { salesApi, type DispatchLineInput } from "@/lib/sales-api";import { useSession } from "@/components/session-provider";
 import { MODULE_BY_PATH } from "@/lib/modules";
 import { ModulePage } from "@/components/module/module-page";
 import { RecordMissing } from "@/components/module/record-missing";

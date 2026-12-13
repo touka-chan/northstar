@@ -11,7 +11,6 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { AUDIT_FAIL_SENTINEL, TEST_DATABASE_URL } from "./env";
 
-const MAIN_API = process.env.E2E_API_URL ?? "http://localhost:3101/api";
 const DEV_PORT = 3102;
 const PROD_PORT = 3103;
 const EMAIL = "grace.uy@northstar.ph";

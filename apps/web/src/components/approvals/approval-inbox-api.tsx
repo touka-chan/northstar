@@ -14,7 +14,7 @@ import { useToast } from "@/components/ui/toast";
 import { IconArrowUpRight, IconInbox } from "@/components/ui/icons";
 import { formatPHP } from "@/lib/format";
 import { isoLabel } from "@/lib/sales";
-import { usePurchaseOrders, type PurchaseOrders } from "@/components/purchasing/use-purchase-orders";
+import { usePurchaseOrders } from "@/components/purchasing/use-purchase-orders";
 import { cn } from "@/lib/utils";
 
 type Decision = "Approved" | "Rejected";

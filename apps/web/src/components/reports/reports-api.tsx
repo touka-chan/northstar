@@ -107,11 +107,11 @@ function productsView(data: ProductsReport): View {
 
 export function ReportsRoute({ path }: { path: string }) {
   const { apiUser, token } = useSession();
-  const module = MODULE_BY_PATH.get(path);
-  if (!apiUser || !token || !module) {
-    return module ? <ReportPage module={module} /> : null;
+  const reportModule = MODULE_BY_PATH.get(path);
+  if (!apiUser || !token || !reportModule) {
+    return reportModule ? <ReportPage module={reportModule} /> : null;
   }
-  return <ApiReport path={path} token={token} title={module.title} description={module.description} />;
+  return <ApiReport path={path} token={token} title={reportModule.title} description={reportModule.description} />;
 }
 
 function ApiReport({ path, token, title, description }: { path: string; token: string; title: string; description: string }) {
