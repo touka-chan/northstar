@@ -69,6 +69,8 @@ const PERMISSIONS = [
   "settings.read",
   "settings.manage",
   "user.manage",
+  "branch.manage",
+  "warehouse.manage",
 ] as const;
 
 const READS = PERMISSIONS.filter((permission) => permission.endsWith(".read"));

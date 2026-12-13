@@ -29,6 +29,8 @@ Remove-Item Env:DATABASE_URL
 
 4. Never commit these URLs. Keep them in the host dashboards only.
 5. The free plan has no automatic backups: take one before every migration (see [BACKUP-RESTORE.md](BACKUP-RESTORE.md)).
+6. **Branch and warehouse management** adds the `branch.manage` and `warehouse.manage` permissions with the data migration `20261214100000_branch_warehouse_permissions` (idempotent; grants both to Super Admin, Company Owner and Company Admin). Apply it manually **before deploying the API**, after taking a backup:
+   `npm run migrate:prod -- --confirm` (from `apps/api`, see [BACKUP-RESTORE.md](BACKUP-RESTORE.md)).
 
 ## 2. Render (API)
 

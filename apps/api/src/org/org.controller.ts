@@ -1,14 +1,18 @@
-import { Controller, Get, NotFoundException, Query } from "@nestjs/common";
+import { Body, Controller, Get, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { BranchScopeService } from "../common/common.module";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
+import { RequirePermissions } from "../common/decorators/require-permissions.decorator";
 import type { AuthUser } from "../common/auth-user";
+import { OrgService } from "./org.service";
+import { CreateBranchDto, CreateWarehouseDto, UpdateBranchDto, UpdateWarehouseDto } from "./dto/org.dto";
 
 @Controller()
 export class OrgController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly scope: BranchScopeService
+    private readonly scope: BranchScopeService,
+    private readonly org: OrgService
   ) {}
 
   @Get("company")
@@ -44,6 +48,30 @@ export class OrgController {
       status: branch.status,
       warehouses: branch.warehouses,
     }));
+  }
+
+  @Post("branches")
+  @RequirePermissions("branch.manage")
+  createBranch(@Body() dto: CreateBranchDto, @CurrentUser() actor: AuthUser) {
+    return this.org.createBranch(dto, actor);
+  }
+
+  @Patch("branches/:id")
+  @RequirePermissions("branch.manage")
+  updateBranch(@Param("id") id: string, @Body() dto: UpdateBranchDto, @CurrentUser() actor: AuthUser) {
+    return this.org.updateBranch(id, dto, actor);
+  }
+
+  @Post("warehouses")
+  @RequirePermissions("warehouse.manage")
+  createWarehouse(@Body() dto: CreateWarehouseDto, @CurrentUser() actor: AuthUser) {
+    return this.org.createWarehouse(dto, actor);
+  }
+
+  @Patch("warehouses/:id")
+  @RequirePermissions("warehouse.manage")
+  updateWarehouse(@Param("id") id: string, @Body() dto: UpdateWarehouseDto, @CurrentUser() actor: AuthUser) {
+    return this.org.updateWarehouse(id, dto, actor);
   }
 
   @Get("warehouses")
