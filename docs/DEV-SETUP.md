@@ -88,12 +88,37 @@ its own password (the reset flow refuses it).
 
 - The role comes from the seed locally and from the
   `20261221100000_demo_viewer_role` migration in production.
-- Users & Roles can assign the role to an account, but there is no
-  user-creation or branch-assignment screen yet (the invite dialog is demo
-  only): create the demo account and its `UserBranchAccess` rows for every
-  branch with a Prisma script or the database console.
-- Sign in with that account to check the demo: only permitted modules appear in
-  the navigation and write actions are hidden on every screen.
+
+### Provisioning the demo account
+
+`apps/api/scripts/create-demo-user.ts` creates or updates the account. It is
+idempotent: an existing account gets a new password, is set Active and
+unlocked, keeps exactly the `Demo Viewer` role, and is granted every active
+branch (company-wide). It never touches other users, and it writes an audit
+event (`user.demo_provisioned`) in the same transaction.
+
+```powershell
+cd apps/api
+npm run demo:user -- --confirm
+```
+
+With `DATABASE_URL` set it uses that database; otherwise it prompts for host,
+port, database, user and password (hidden). It then prints the target host and
+database and asks you to **type the database name**, then for:
+
+1. the demo account email (visible, e.g. `demo@example.com`),
+2. the demo password (hidden, 12+ characters),
+3. the same password again.
+
+The password is only ever read from the hidden prompt - never from an argument
+or a file. Re-run the same command any time to rotate the password or unlock
+the account.
+
+It only ever modifies the demo account: an email that already belongs to an
+account with any role other than `Demo Viewer` is refused and nothing is
+changed, and an existing Employee record is renamed only when it is the demo
+one (`DEMO-VIEWER`). Sign in with it afterwards: only permitted modules appear in the
+navigation and write actions are hidden on every screen.
 
 ## 5. Tests
 
