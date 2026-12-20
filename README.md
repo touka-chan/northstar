@@ -1,0 +1,131 @@
+# Northstar ERP
+
+A multi-branch distribution ERP for a simulated client in the Philippines: inventory,
+purchasing, sales, finance, HR and organization management, in PHP with Asia/Manila
+timestamps. This is a portfolio project built against a written SRS, not a product.
+
+> **Demo / portfolio project.** Every record is synthetic sample data. It is **not
+> meant for real business use**.
+
+## What exists today
+
+Screens are verified against the code in `apps/web` (`src/lib/modules.ts`,
+`src/components/layout/nav-data.ts`, `src/app/[...slug]/page.tsx`) and the API
+controllers in `apps/api/src`.
+
+| Area | Screens / API |
+|---|---|
+| Overview | Dashboard |
+| Inventory | Stock balances, adjustments, stock counts, inter-warehouse transfers |
+| Procurement | Purchase orders, goods receipts |
+| Sales | Quotations, sales orders, invoices |
+| Finance | Payments, expenses |
+| Master data | Products, categories, units of measure, suppliers, customers, employees |
+| Organization | Branches and warehouses (create/edit/deactivate, scoped to your branches) |
+| Administration | Users & roles, settings, audit log |
+
+Document numbering is per company/type/year with advisory-lock serialization, so
+concurrent creates never reuse a number.
+
+## Screens
+
+Captured from the local demo stack (synthetic data):
+
+| Branches | Warehouses |
+|---|---|
+| ![Branches](docs/screenshots/branches.png) | ![Warehouses](docs/screenshots/warehouses.png) |
+
+Audit log: ![Audit log](docs/screenshots/audit-log.png)
+
+## Architecture
+
+```
+Browser
+  └─ Web console     Next.js 15 (App Router)  → Cloudflare Workers via OpenNext
+       └─ API        NestJS (REST, /api)      → Render
+            └─ DB    Prisma 7 + PostgreSQL    → Supabase (managed Postgres)
+```
+
+- **Web** (`apps/web`): Next.js 15 + React 19 + Tailwind CSS 4, deployed as a
+  Cloudflare Worker with `@opennextjs/cloudflare` and `wrangler`.
+- **API** (`apps/api`): NestJS 12 with Prisma 7 over PostgreSQL. The same-origin
+  `/api/[...path]` route in the web app can proxy API calls (used by cookie mode).
+- **Database**: PostgreSQL; the schema lives in `apps/api/prisma/schema.prisma`
+  with versioned migrations in `apps/api/prisma/migrations`.
+
+## Security and operations
+
+Implemented in the code (see `apps/api/src`):
+
+- **Auth**: JWT bearer tokens backed by revocable server-side sessions
+  (`Session` rows are checked on every request, so logout/expiry is immediate).
+- **Passwords**: Argon2id hashing (`hash-wasm`), OWASP-minimum parameters.
+- **Authorization**: role → permission checks via a permissions guard
+  (`@RequirePermissions`); branch data scope by user-to-branch assignment.
+- **Login lockout**: an account locks for 15 minutes after 5 consecutive failed
+  logins, plus per-IP login throttling.
+- **Audit log**: written inside the same transaction as each change, so an audit
+  failure rolls the change back; readable per branch with scoping.
+- **Cookie-session mode**: optional `NEXT_PUBLIC_COOKIE_AUTH=1` build moves the
+  session into an httpOnly cookie set by the same-origin proxy (no token in
+  localStorage).
+- **Backup/restore tooling**: `apps/api/scripts/backup-db.ts` and
+  `restore-db.ts` with checksum verification and optional AES-256-GCM encryption
+  (see [docs/BACKUP-RESTORE.md](docs/BACKUP-RESTORE.md)).
+- **Organization management**: branch and warehouse CRUD with deactivation
+  guards (no deleting a branch with active warehouses, no deactivating a
+  warehouse with stock or open documents) and automatic branch grants for
+  company-wide users.
+
+## Running locally
+
+Prerequisites: Node.js 24+, PostgreSQL (or the embedded one below).
+
+### API (`apps/api`)
+
+```bash
+cd apps/api
+npm install
+cp .env.example .env          # set DATABASE_URL and JWT_SECRET
+npm run db:dev               # optional: embedded PostgreSQL on :5432 (keep running)
+npm run prisma:generate
+npm run prisma:migrate      # apply migrations
+npm run db:seed             # demo data
+npm run dev                 # http://localhost:3001/api
+```
+
+### Web (`apps/web`)
+
+```bash
+cd apps/web
+npm install
+npm run dev                 # http://localhost:3000 (talks to the API above)
+```
+
+`NEXT_PUBLIC_API_URL` (build time) points the web app at the API; leave it unset for
+`http://localhost:3001/api`. Sign in with one of the seeded demo accounts.
+
+## Tests and CI
+
+- **API e2e** (`apps/api`, Jest + embedded PostgreSQL, `npm run test:e2e`):
+  boots its own PostgreSQL and API, so no Docker is needed.
+- **Web unit checks** (`apps/web`): `npm run test:proxy` (same-origin proxy
+  helpers) and `npm run test:org` (organization form validation).
+- **Web UI tests** (`apps/web`, Playwright): `npm run test:ui` boots the embedded
+  API and the built web app on free local ports and drives the organization
+  screens in Chromium; `npm run test:ui:cookie` repeats the login/create flow in
+  cookie-session mode. Run `npx playwright install chromium` once first.
+- **CI** (`.github/workflows/ci.yml`): web lint/typecheck/build and API
+  lint/typecheck/build/e2e on every push and pull request. The Playwright suite
+  is not in CI yet (it is heavy and needs a browser download).
+
+## Documentation
+
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) - Cloudflare (web), Render (API), Supabase (DB)
+- [docs/BACKUP-RESTORE.md](docs/BACKUP-RESTORE.md) - backup, verify and restore
+- [docs/SRS-addendum.md](docs/SRS-addendum.md) - requirements addendum
+- [design/design-system.md](design/design-system.md) - UI design system
+
+## License
+
+No license has been added yet.

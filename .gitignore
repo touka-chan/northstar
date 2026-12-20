@@ -9,3 +9,22 @@ coverage/
 apps/web/.open-next/
 apps/web/.wrangler/
 apps/web/.dev.vars
+
+# Backups and test output
+.backups/
+test-results/
+playwright-report/
+.tmp-uitest/
+
+# Keys and exported/encrypted data
+*.pem
+*.key
+*.ndjson
+*.ndjson.enc
+rotated-passwords*.csv
+
+# Password / passphrase / secret notes
+*password*.txt
+*passphrase*.txt
+*paraphrase*.txt
+*secret*.txt

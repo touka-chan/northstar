@@ -51,7 +51,7 @@ Remove-Item Env:DATABASE_URL
 
 ### Web API proxy
 
-The web app has a same-origin proxy at `/api/[...path]` (`apps/web/src/app/api/[...path]/route.ts`) that forwards requests to the API and streams the response back. **The UI does not use it yet** - no behaviour changes for users. It reads the server-side `API_UPSTREAM_URL` if set, otherwise `NEXT_PUBLIC_API_URL`. It forwards only an allowlist of headers, drops cookies and client-supplied forwarding headers, and sends `X-Forwarded-For` from Cloudflare's `CF-Connecting-IP`. Known caveat: when API traffic comes through the Worker, the API sees the Worker's egress as the connection, so `TRUST_PROXY_HOPS` and the per-IP throttle must be re-evaluated before the UI is switched to the proxy (no value is changed now).
+The web app has a same-origin proxy at `/api/[...path]` (`apps/web/src/app/api/[...path]/route.ts`) that forwards requests to the API and streams the response back. **The UI uses it in cookie-login mode** (`NEXT_PUBLIC_COOKIE_AUTH=1`, see below); without that flag the browser still calls the API directly with a bearer token. It reads the server-side `API_UPSTREAM_URL` if set, otherwise `NEXT_PUBLIC_API_URL`. It forwards only an allowlist of headers, drops cookies and client-supplied forwarding headers, and sends `X-Forwarded-For` from Cloudflare's `CF-Connecting-IP`. Known caveat: when API traffic comes through the Worker, the API sees the Worker's egress as the connection, so `TRUST_PROXY_HOPS` and the per-IP throttle must be re-evaluated before the UI is switched to the proxy (no value is changed now).
 
 ### Cookie login mode
 
@@ -138,8 +138,9 @@ Vercel for the web - the API and DB setup above is unchanged.
 
 - 2026-12-09: **Web deployed** to Cloudflare Workers as `northstar-web` -> https://northstar-web.lancebradly00.workers.dev
   - Adapter: `@opennextjs/cloudflare` + `wrangler`; files: `apps/web/open-next.config.ts`, `apps/web/wrangler.jsonc`; scripts: `preview`, `deploy`.
-  - `NEXT_PUBLIC_API_URL` is NOT yet pointed at a deployed API - rebuild required once Render is live.
-  - API and database: not deployed yet.
+  - ~~`NEXT_PUBLIC_API_URL` is NOT yet pointed at a deployed API - rebuild required once Render is live.~~
+    Superseded: the API is deployed on Render and the web was rebuilt with `NEXT_PUBLIC_API_URL` pointing at it.
+  - ~~API and database: not deployed yet.~~ Superseded: the API runs on Render with Supabase PostgreSQL.
 
 - 2026-12-09: Worker renamed `northstar-web` -> `northstar` (`apps/web/wrangler.jsonc`). New URL: https://northstar.lancebradly00.workers.dev . The old `northstar-web` worker still exists on the account. Exact `northstar.workers.dev` is not possible: workers.dev URLs are `<worker>.<account-subdomain>.workers.dev`.
 
