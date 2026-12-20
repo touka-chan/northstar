@@ -18,7 +18,8 @@
     "backup:verify": "ts-node scripts/backup-db.ts --verify",
     "restore": "ts-node scripts/restore-db.ts",
     "migrate:prod": "ts-node scripts/migrate-prod.ts",
-    "db:test": "ts-node scripts/test-db.ts"
+    "db:test": "ts-node scripts/test-db.ts",
+    "demo:user": "ts-node scripts/create-demo-user.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
