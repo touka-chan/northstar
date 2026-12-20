@@ -38,9 +38,8 @@ Copy-Item .env.example .env
 
 Edit `apps/api/.env`:
 
-- `DATABASE_URL` - keep the default for the embedded database:
-  `postgresql://northstar:northstar@localhost:5432/northstar?schema=public`
-  (or point it at your own PostgreSQL).
+- `DATABASE_URL` - keep the default from `.env.example` (it matches the
+  embedded database started in step 3), or point it at your own PostgreSQL.
 - `JWT_SECRET` - any long random string for local use. Never reuse a real one.
 - Everything else can stay commented out or empty for local development.
 
