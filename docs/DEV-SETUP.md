@@ -11,7 +11,7 @@ Linux/macOS unless noted.
 | Node.js 24 | The version `.github/workflows/ci.yml` uses. |
 | npm | Ships with Node. On Windows use `npm.cmd` if PowerShell blocks `npm.ps1` (see Common problems). |
 | Git | Any recent version. |
-| Microsoft Visual C++ Redistributable (x64) | **Windows only.** The embedded PostgreSQL binaries need the MSVC runtime; without it `initdb` exits with code `0xC0000135` (DLL not found). |
+| Microsoft Visual C++ Redistributable (x64) | **Windows only, only if needed.** PostgreSQL binaries are built with the MSVC runtime. If `initdb` exits with code `0xC0000135` (DLL not found) *after* the install scripts were approved (step 1), installing this redistributable is the fix. On this setup the same error came from unapproved install scripts, not a missing runtime. |
 | PostgreSQL 16+ | Optional: the repo can run an embedded PostgreSQL instead (no Docker, no admin rights). |
 
 ## 1. Install dependencies
@@ -107,8 +107,11 @@ Lint, typecheck and build in both apps: `npm run lint`, `npm run typecheck`,
 - **`npm ci` fails with EPERM / file in use**: a dev server is holding
   `node_modules`. Stop the process listening on the web dev port (3010 in this
   setup's convention, 3000 by default) and retry.
-- **Embedded PostgreSQL fails to initialize (`0xC0000135`)**: install the
-  Microsoft Visual C++ Redistributable (x64) and retry.
+- **Embedded PostgreSQL fails to initialize (`0xC0000135`, DLL not found)**:
+  first make sure the install scripts were approved (step 1) - the package
+  hydrates its required binaries on postinstall, and skipping that produces the
+  same error. If it still fails, install the Microsoft Visual C++
+  Redistributable (x64) and retry.
 - **`prisma generate` fails without a database**: it only needs the variable to
   exist, e.g. `$env:DATABASE_URL = "postgresql://ci:ci@localhost:5432/ci"`.
 - **PostgreSQL will not start after a crash**: delete the stale
