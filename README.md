@@ -123,6 +123,10 @@ npm run dev                 # http://localhost:3000 (talks to the API above)
 
 ## Documentation
 
+- [docs/PROJECT-OVERVIEW.md](docs/PROJECT-OVERVIEW.md) - architecture, domain model, modules, security, verified claims
+- [docs/ROADMAP.md](docs/ROADMAP.md) - status against the SRS/backlog and what is next
+- [docs/DEV-SETUP.md](docs/DEV-SETUP.md) - local setup from zero, tests and common problems
+- [AGENTS.md](AGENTS.md) - working agreement for coding agents (and [CLAUDE.md](CLAUDE.md))
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) - Cloudflare (web), Render (API), Supabase (DB)
 - [docs/BACKUP-RESTORE.md](docs/BACKUP-RESTORE.md) - backup, verify and restore
 - [docs/SRS-addendum.md](docs/SRS-addendum.md) - requirements addendum
