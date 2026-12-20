@@ -24,7 +24,9 @@ controllers in `apps/api/src`.
 | Organization | Branches and warehouses (create/edit/deactivate, scoped to your branches) |
 | Administration | Users & roles, settings, audit log |
 
-Document numbering is per company/type/year with advisory-lock serialization, so
+Document numbering is per company/type/year with a single atomic upsert
+(`INSERT … ON CONFLICT DO UPDATE SET lastValue = lastValue + 1 RETURNING`); the
+counter row's lock serializes concurrent callers (no advisory locks), so
 concurrent creates never reuse a number.
 
 ## Screens
@@ -79,7 +81,7 @@ Implemented in the code (see `apps/api/src`):
 
 ## Running locally
 
-Prerequisites: Node.js 24+, PostgreSQL (or the embedded one below).
+Prerequisites: Node.js 24 (the version CI uses), PostgreSQL (or the embedded one below).
 
 ### API (`apps/api`)
 
