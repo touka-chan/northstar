@@ -11,6 +11,7 @@ import { useSession } from "@/components/session-provider";
 import { ModulePage } from "@/components/module/module-page";
 import { RecordDetail } from "@/components/module/record-detail";
 import { RecordMissing } from "@/components/module/record-missing";
+import { NoPermission } from "@/components/module/no-permission";
 import { RecordForm } from "@/components/module/record-form";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -228,6 +229,7 @@ function PartyDetail({ config, id }: { config: Config; id: string }) {
 }
 
 function ApiPartyDetail({ config, id, parties }: { config: Config; id: string; parties: Parties }) {
+  const { can } = useSession();
   const entry = parties.rows.find((row) => row.id === id);
 
   if (parties.loading && !entry) {
@@ -265,9 +267,11 @@ function ApiPartyDetail({ config, id, parties }: { config: Config; id: string; p
           </div>
           <p className="mt-1 text-[12.5px] font-medium text-ink-3">{entry.code} · {config.singular}</p>
         </div>
-        <Link href={`/${config.kind}/${entry.id}/edit`} className="btn-primary">
-          Edit {config.singular.toLowerCase()}
-        </Link>
+        {can(config.writePermission) ? (
+          <Link href={`/${config.kind}/${entry.id}/edit`} className="btn-primary">
+            Edit {config.singular.toLowerCase()}
+          </Link>
+        ) : null}
       </header>
 
       <section className="card p-5" aria-label={`${config.singular} details`}>
@@ -291,6 +295,10 @@ function ApiPartyDetail({ config, id, parties }: { config: Config; id: string; p
 
 function PartyForm({ config, id }: { config: Config; id?: string }) {
   const parties = useParties(config.kind);
+  const { can } = useSession();
+  if (!can(config.writePermission)) {
+    return <NoPermission permission={config.writePermission} backHref={`/${config.kind}`} backLabel={config.title} />;
+  }
   if (!parties.apiMode) {
     const initial = id ? config.module.rows.find((entry) => entry.id === id) : undefined;
     return <RecordForm module={config.module} initial={initial} />;

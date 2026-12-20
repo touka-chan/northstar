@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { MODULE_BY_PATH } from "@/lib/modules";
 import { useSession } from "@/components/session-provider";
 import { RecordForm } from "@/components/module/record-form";
+import { NoPermission } from "@/components/module/no-permission";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,7 +29,10 @@ interface LineDraft {
 const EMPTY_LINE: LineDraft = { productId: "", quantity: "1", unitCost: "" };
 
 export function PurchaseOrderFormRoute() {
-  const { apiUser, token } = useSession();
+  const { apiUser, token, can } = useSession();
+  if (!can("purchase_order.create")) {
+    return <NoPermission permission="purchase_order.create" backHref="/purchase-orders" backLabel="Purchase Orders" />;
+  }
   if (apiUser && token) return <ApiPurchaseOrderForm token={token} />;
   return <RecordForm module={PURCHASING_MODULE} />;
 }

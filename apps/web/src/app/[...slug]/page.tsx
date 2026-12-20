@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { permissionForPath } from "@/lib/access";
-import { resolvePath } from "@/lib/modules";
+import { MODULE_BY_PATH, resolvePath } from "@/lib/modules";
 import { AccessGate } from "@/components/access-gate";
 import { ModulePage } from "@/components/module/module-page";
 import { RecordDetail } from "@/components/module/record-detail";
@@ -61,8 +61,12 @@ interface PageProps {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const resolved = resolvePath(slug);
-  if (!resolved) return { title: "Not found — Northstar ERP" };
-  return { title: `${resolved.module.title} — Northstar ERP` };
+  if (resolved) return { title: `${resolved.module.title} — Northstar ERP` };
+  // Custom detail/edit screens resolve by their first segment even when the
+  // record id is a live API id that the demo registry does not contain.
+  const base = slug.length <= 3 ? MODULE_BY_PATH.get(slug[0] ?? "") : undefined;
+  if (base) return { title: `${base.title} — Northstar ERP` };
+  return { title: "Not found — Northstar ERP" };
 }
 
 /**

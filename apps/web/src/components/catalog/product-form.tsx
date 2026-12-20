@@ -6,6 +6,8 @@ import { useState, type FormEvent } from "react";
 import { MODULE_BY_PATH } from "@/lib/modules";
 import { RecordForm } from "@/components/module/record-form";
 import { RecordMissing } from "@/components/module/record-missing";
+import { NoPermission } from "@/components/module/no-permission";
+import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,6 +21,8 @@ const PRODUCTS_MODULE = MODULE_BY_PATH.get("products")!;
 
 export function ProductFormRoute({ id }: { id?: string }) {
   const catalog = useCatalog();
+  const { can } = useSession();
+  if (!can("product.create")) return <NoPermission permission="product.create" backHref="/products" backLabel="Products" />;
   if (!catalog.apiMode) {
     const initial = id ? PRODUCTS_MODULE.rows.find((entry) => entry.id === id) : undefined;
     return <RecordForm module={PRODUCTS_MODULE} initial={initial} />;

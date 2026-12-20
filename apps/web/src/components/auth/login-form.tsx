@@ -15,7 +15,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function LoginForm() {
   const router = useRouter();
   const { toast } = useToast();
-  const { setRole, signIn } = useSession();
+  const { setRole, signIn, apiStatus } = useSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -71,7 +71,7 @@ export function LoginForm() {
               id="login-email"
               type="email"
               autoComplete="username"
-              placeholder="ana.alvarez@northstar.ph"
+              placeholder="you@company.com"
               className="pl-9"
               value={email}
               aria-invalid={Boolean(errors.email)}
@@ -128,11 +128,15 @@ export function LoginForm() {
       </form>
 
       <p className="mt-5 rounded-xl border border-line bg-app/60 p-3 text-[11.5px] font-medium leading-relaxed text-ink-3">
-        <b className="font-extrabold text-ink-2">Demo build:</b> any valid email and a password of 6+
-        characters will sign you in. When the API is running, the employee account decides your role,
-        e.g. <b className="text-ink-2">paolo.lim@northstar.ph</b> (admin) or{" "}
-        <b className="text-ink-2">ben.tan@northstar.ph</b> (branch manager); otherwise you enter the
-        demo console. Every seeded account uses <b className="text-ink-2">Northstar123!</b>
+        {apiStatus === "offline" ? (
+          <>
+            <b className="font-extrabold text-ink-2">Demo console:</b> no API is running, so you are
+            browsing local demo data. Sign in with any valid email and a password of 6+ characters to
+            explore.
+          </>
+        ) : (
+          <>Portfolio demo with synthetic data. Use the demo account provided in the project README.</>
+        )}
       </p>
 
       <p className="mt-5 text-center text-[12px] font-medium text-ink-3">

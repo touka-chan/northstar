@@ -11,6 +11,7 @@ import { ModulePage } from "@/components/module/module-page";
 import { RecordDetail } from "@/components/module/record-detail";
 import { RecordMissing } from "@/components/module/record-missing";
 import { RecordForm } from "@/components/module/record-form";
+import { NoPermission } from "@/components/module/no-permission";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
 import { SkeletonTable } from "@/components/ui/skeleton";
@@ -205,6 +206,7 @@ export function EmployeeDetailRoute({ id }: { id: string }) {
 }
 
 function ApiEmployeeDetail({ id, employees }: { id: string; employees: Employees }) {
+  const { can } = useSession();
   const entry = employees.rows.find((row) => row.id === id);
 
   if (employees.loading && !entry) {
@@ -244,9 +246,11 @@ function ApiEmployeeDetail({ id, employees }: { id: string; employees: Employees
             {entry.employeeNo} · {entry.position ?? "Employee"} · {entry.branch.code}
           </p>
         </div>
-        <Link href={`/employees/${entry.id}/edit`} className="btn-primary">
-          Edit employee
-        </Link>
+        {can("employee.manage") ? (
+          <Link href={`/employees/${entry.id}/edit`} className="btn-primary">
+            Edit employee
+          </Link>
+        ) : null}
       </header>
 
       <section className="card p-5" aria-label="Employee details">
@@ -273,6 +277,10 @@ function ApiEmployeeDetail({ id, employees }: { id: string; employees: Employees
 
 export function EmployeeFormRoute({ id }: { id?: string }) {
   const employees = useEmployees();
+  const { can } = useSession();
+  if (!can("employee.manage")) {
+    return <NoPermission permission="employee.manage" backHref="/employees" backLabel="Employees" />;
+  }
   if (!employees.apiMode) {
     const initial = id ? EMPLOYEES_MODULE.rows.find((entry) => entry.id === id) : undefined;
     return <RecordForm module={EMPLOYEES_MODULE} initial={initial} />;

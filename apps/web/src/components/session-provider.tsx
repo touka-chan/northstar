@@ -24,6 +24,8 @@ export interface SignInResult {
 interface SessionValue {
   role: Role;
   persona: Persona;
+  /** The real role name from the API profile, or the demo persona label without an API. */
+  roleLabel: string;
   setRole: (role: Role) => void;
   can: (permission: Permission) => boolean;
   /** The signed-in API profile, or null in demo mode. */
@@ -225,9 +227,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return PERSONAS[role];
   }, [apiUser, role]);
 
+  // With an API profile, show the role names the API reports (a custom role is
+  // not in the demo persona table); demo mode keeps the persona label.
+  const roleLabel = apiUser ? apiUser.roles.join(", ") || persona.role : persona.role;
+
   const value = useMemo<SessionValue>(
-    () => ({ role, persona, setRole, can, apiUser, token, apiStatus, signIn, signOut, refreshUser }),
-    [role, persona, setRole, can, apiUser, token, apiStatus, signIn, signOut, refreshUser]
+    () => ({ role, persona, roleLabel, setRole, can, apiUser, token, apiStatus, signIn, signOut, refreshUser }),
+    [role, persona, roleLabel, setRole, can, apiUser, token, apiStatus, signIn, signOut, refreshUser]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
