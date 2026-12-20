@@ -33,6 +33,8 @@ interface SessionValue {
   apiStatus: ApiStatus;
   signIn: (email: string, password: string) => Promise<SignInResult>;
   signOut: () => Promise<void>;
+  /** Re-fetches /auth/me (e.g. after a branch grant changes assignments). No-op in demo mode. */
+  refreshUser: () => Promise<void>;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -190,6 +192,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setRoleState("Purchasing Officer");
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    const current = readToken();
+    const activeToken = COOKIE_AUTH ? token : current;
+    if (!activeToken) return;
+    try {
+      const user = await apiFetch<ApiUser>("/auth/me", { token: activeToken });
+      setApiUser(user);
+      setRoleState(roleFromApi(user));
+    } catch {
+      /* best effort: keep the current profile */
+    }
+  }, [token]);
+
   const can = useCallback(
     (permission: Permission) =>
       apiUser ? apiUser.permissions.includes(permission) : canDo(role, permission),
@@ -211,8 +226,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [apiUser, role]);
 
   const value = useMemo<SessionValue>(
-    () => ({ role, persona, setRole, can, apiUser, token, apiStatus, signIn, signOut }),
-    [role, persona, setRole, can, apiUser, token, apiStatus, signIn, signOut]
+    () => ({ role, persona, setRole, can, apiUser, token, apiStatus, signIn, signOut, refreshUser }),
+    [role, persona, setRole, can, apiUser, token, apiStatus, signIn, signOut, refreshUser]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

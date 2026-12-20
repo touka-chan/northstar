@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/field";
 import { SkeletonTable } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import { auditApi, type ApiAuditLog } from "@/lib/audit-api";
+import { orgApi, type ApiOrgBranch } from "@/lib/org-api";
 
 const AUDIT_MODULE = MODULE_BY_PATH.get("audit-log")!;
 const PAGE_SIZE = 20;
@@ -40,6 +41,25 @@ function ApiAuditLog({ token }: { token: string }) {
   const [action, setAction] = useState("");
   const [outcome, setOutcome] = useState("");
   const [branch, setBranch] = useState("");
+  const [branches, setBranches] = useState<ApiOrgBranch[]>([]);
+
+  // Branch filter options come from the API, not a hard-coded list (the API
+  // resolves the code to a branch and asserts the caller's scope).
+  useEffect(() => {
+    if (!allowed) return;
+    let cancelled = false;
+    orgApi
+      .branches(token)
+      .then((loaded) => {
+        if (!cancelled) setBranches(loaded);
+      })
+      .catch(() => {
+        /* filter stays at "All branches" */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, allowed, version]);
 
   useEffect(() => {
     if (!allowed) {
@@ -155,7 +175,7 @@ function ApiAuditLog({ token }: { token: string }) {
               <option value="Denied">Denied</option>
             </Select>
           </span>
-          <span className="w-32">
+          <span className="w-52">
             <Select
               value={branch}
               onChange={(event) => {
@@ -166,9 +186,11 @@ function ApiAuditLog({ token }: { token: string }) {
               className="h-9 text-[12px]"
             >
               <option value="">All branches</option>
-              <option value="MNL">MNL</option>
-              <option value="QC">QC</option>
-              <option value="CV">CV</option>
+              {branches.map((entry) => (
+                <option key={entry.id} value={entry.code}>
+                  {entry.code} — {entry.name}
+                </option>
+              ))}
             </Select>
           </span>
           <p className="ml-auto text-[11.5px] font-medium text-ink-3">

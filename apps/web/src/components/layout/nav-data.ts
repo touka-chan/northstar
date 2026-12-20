@@ -17,6 +17,7 @@ import {
   IconTruck,
   IconUsers,
   IconWallet,
+  IconWarehouse,
 } from "@/components/ui/icons";
 
 export type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
@@ -78,6 +79,16 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Suppliers", href: "/suppliers", icon: IconBuilding, permission: "supplier.read" },
       { label: "Customers", href: "/customers", icon: IconUsers, permission: "customer.read" },
       { label: "Employees", href: "/employees", icon: IconIdCard, permission: "employee.read" },
+    ],
+  },
+  {
+    label: "Organization",
+    href: "/organization",
+    items: [
+      // Visible read-only to every signed-in role; create/edit actions are
+      // gated inside the screens by branch.manage / warehouse.manage.
+      { label: "Branches", href: "/branches", icon: IconBuilding },
+      { label: "Warehouses", href: "/warehouses", icon: IconWarehouse },
     ],
   },
 ];
