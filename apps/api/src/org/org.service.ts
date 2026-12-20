@@ -24,9 +24,67 @@ export class OrgService {
     private readonly scope: BranchScopeService
   ) {}
 
-  private async requireCompanyWide(actor: AuthUser): Promise<void> {
-    if (!(await this.scope.isCompanyWide(actor.companyId, actor.branchIds))) {
+  /**
+   * Serializes branch activations per company on the Company row, and checks
+   * company-wide scope from fresh in-transaction reads. Checking the JWT
+   * snapshot against a later active-branch count races a parallel creation:
+   * the count can include a branch committed after the snapshot was loaded.
+   */
+  private async lockCompany(tx: Prisma.TransactionClient, companyId: string): Promise<void> {
+    await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Company" WHERE id = ${companyId} FOR UPDATE`;
+  }
+
+  private async assertCompanyWide(tx: Prisma.TransactionClient, actor: AuthUser, activeBranchIds: string[]): Promise<void> {
+    // Mirrors BranchScopeService.isCompanyWide (total > 0 and assignments >= total).
+    if (activeBranchIds.length === 0) {
       throw new ForbiddenException("Branch management requires company-wide access");
+    }
+    const assigned = await tx.userBranchAccess.count({ where: { userId: actor.id } });
+    if (assigned < activeBranchIds.length) {
+      throw new ForbiddenException("Branch management requires company-wide access");
+    }
+  }
+
+  /**
+   * Users who were company-wide immediately before a branch became active:
+   * assigned every branch that was active at that point. Strict set inclusion,
+   * not the length heuristic in BranchScopeService, so an assignment to an
+   * inactive branch never substitutes for a missing active one. With no active
+   * branches there is no company-wide user (isCompanyWide requires total > 0).
+   */
+  private async companyWideUserIds(tx: Prisma.TransactionClient, companyId: string, activeBranchIds: string[]): Promise<string[]> {
+    if (activeBranchIds.length === 0) return [];
+    const users = await tx.user.findMany({
+      where: { companyId },
+      select: { id: true, branchAccess: { select: { branchId: true } } },
+    });
+    return users
+      .filter((user) => {
+        const assigned = new Set(user.branchAccess.map((access) => access.branchId));
+        return activeBranchIds.every((branchId) => assigned.has(branchId));
+      })
+      .map((user) => user.id);
+  }
+
+  /** Idempotently grants `branchId` to the users above; returns rows inserted. */
+  private async grantBranchToCompanyWideUsers(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    branchId: string,
+    activeBranchIdsBefore: string[]
+  ): Promise<number> {
+    const userIds = await this.companyWideUserIds(tx, companyId, activeBranchIdsBefore);
+    if (userIds.length === 0) return 0;
+    const inserted = await tx.userBranchAccess.createMany({
+      data: userIds.map((userId) => ({ userId, branchId })),
+      skipDuplicates: true,
+    });
+    return inserted.count;
+  }
+
+  private handleUnique(error: unknown, value: string): void {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new ConflictException(`${value} already exists`);
     }
   }
 
@@ -62,34 +120,57 @@ export class OrgService {
   /* Branches --------------------------------------------------------- */
 
   async createBranch(dto: CreateBranchDto, actor: AuthUser) {
-    await this.requireCompanyWide(actor);
     const code = normalizeCode(dto.code);
     if (await this.prisma.branch.findFirst({ where: { companyId: actor.companyId, code } })) {
       throw new ConflictException(`Branch ${code} already exists`);
     }
-    return this.prisma.$transaction(async (tx) => {
-      const branch = await tx.branch.create({
-        data: { companyId: actor.companyId, code, name: dto.name.trim(), address: dto.address?.trim(), status: dto.status ?? "Active" },
+    const status = dto.status ?? "Active";
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await this.lockCompany(tx, actor.companyId);
+        // Snapshot the active branches before this one exists: the users
+        // assigned all of them are exactly the company-wide ones, and they
+        // must receive the new branch in this same transaction or the
+        // company-wide count goes stale. An inactive branch grants nothing;
+        // its users are granted when it is reactivated instead.
+        const activeNow = (
+          await tx.branch.findMany({ where: { companyId: actor.companyId, status: "Active" }, select: { id: true } })
+        ).map((branch) => branch.id);
+        await this.assertCompanyWide(tx, actor, activeNow);
+        const activeBefore = status === "Active" ? activeNow : [];
+        const branch = await tx.branch.create({
+          data: { companyId: actor.companyId, code, name: dto.name.trim(), address: dto.address?.trim(), status },
+        });
+        const grantedUsers =
+          status === "Active" ? await this.grantBranchToCompanyWideUsers(tx, actor.companyId, branch.id, activeBefore) : 0;
+        await this.audit.log(
+          {
+            actorId: actor.id,
+            branchId: branch.id,
+            action: "branch.created",
+            entityType: "Branch",
+            entityId: branch.id,
+            metadata: { code: branch.code, name: branch.name, grantedUsers },
+          },
+          tx
+        );
+        return branch;
       });
-      await this.audit.log(
-        {
-          actorId: actor.id,
-          branchId: branch.id,
-          action: "branch.created",
-          entityType: "Branch",
-          entityId: branch.id,
-          metadata: { code: branch.code },
-        },
-        tx
-      );
-      return branch;
-    });
+    } catch (error) {
+      this.handleUnique(error, `Branch ${code}`);
+      throw error;
+    }
   }
 
   async updateBranch(id: string, dto: UpdateBranchDto, actor: AuthUser) {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockCompany(tx, actor.companyId);
       const branch = await tx.branch.findFirst({ where: { id, companyId: actor.companyId } });
       if (!branch) throw new NotFoundException("Branch not found");
+      const activeNow = (
+        await tx.branch.findMany({ where: { companyId: actor.companyId, status: "Active" }, select: { id: true } })
+      ).map((entry) => entry.id);
+      await this.assertCompanyWide(tx, actor, activeNow);
       if (dto.code !== undefined && normalizeCode(dto.code) !== branch.code) {
         throw new BadRequestException("Branch code cannot be changed after creation");
       }
@@ -111,14 +192,31 @@ export class OrgService {
       }
       if (Object.keys(changes).length === 0) return branch;
 
-      const updated = await tx.branch.update({ where: { id }, data });
       const action = changes.status
         ? dto.status === "Active"
           ? "branch.reactivated"
           : "branch.deactivated"
         : "branch.updated";
+      // Reactivating raises the active-branch count, so users who were
+      // company-wide immediately before (assigned every still-active branch)
+      // receive this branch in the same transaction. Assignments are never
+      // removed on deactivation, so this is often a no-op for users granted
+      // at creation; skipDuplicates keeps it idempotent either way.
+      // Deactivation needs no grant: the active count falls while assignments
+      // stay, so a company-wide user remains company-wide.
+      const activeBefore = action === "branch.reactivated" ? activeNow : [];
+      const updated = await tx.branch.update({ where: { id }, data });
+      const grantedUsers =
+        action === "branch.reactivated" ? await this.grantBranchToCompanyWideUsers(tx, actor.companyId, branch.id, activeBefore) : undefined;
       await this.audit.log(
-        { actorId: actor.id, branchId: branch.id, action, entityType: "Branch", entityId: branch.id, metadata: { code: branch.code, changes } },
+        {
+          actorId: actor.id,
+          branchId: branch.id,
+          action,
+          entityType: "Branch",
+          entityId: branch.id,
+          metadata: { code: branch.code, changes, ...(action === "branch.reactivated" ? { grantedUsers } : {}) },
+        },
         tx
       );
       return updated;
@@ -131,28 +229,38 @@ export class OrgService {
     const branch = await this.prisma.branch.findFirst({ where: { id: dto.branchId, companyId: actor.companyId } });
     if (!branch) throw new BadRequestException("Branch not found in this company");
     this.scope.assertBranch(actor, branch.id);
+    // An inactive branch has no active warehouses (its deactivation guard);
+    // creating one directly would break that invariant.
+    if (branch.status !== "Active" && (dto.status ?? "Active") === "Active") {
+      throw new BadRequestException("Branch is inactive; reactivate it before adding an active warehouse");
+    }
 
     const code = normalizeCode(dto.code);
     if (await this.prisma.warehouse.findFirst({ where: { code } })) {
       throw new ConflictException(`Warehouse ${code} already exists`);
     }
-    return this.prisma.$transaction(async (tx) => {
-      const warehouse = await tx.warehouse.create({
-        data: { branchId: branch.id, code, name: dto.name.trim(), address: dto.address?.trim(), status: dto.status ?? "Active" },
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const warehouse = await tx.warehouse.create({
+          data: { branchId: branch.id, code, name: dto.name.trim(), address: dto.address?.trim(), status: dto.status ?? "Active" },
+        });
+        await this.audit.log(
+          {
+            actorId: actor.id,
+            branchId: warehouse.branchId,
+            action: "warehouse.created",
+            entityType: "Warehouse",
+            entityId: warehouse.id,
+            metadata: { code: warehouse.code },
+          },
+          tx
+        );
+        return warehouse;
       });
-      await this.audit.log(
-        {
-          actorId: actor.id,
-          branchId: warehouse.branchId,
-          action: "warehouse.created",
-          entityType: "Warehouse",
-          entityId: warehouse.id,
-          metadata: { code: warehouse.code },
-        },
-        tx
-      );
-      return warehouse;
-    });
+    } catch (error) {
+      this.handleUnique(error, `Warehouse ${code}`);
+      throw error;
+    }
   }
 
   async updateWarehouse(id: string, dto: UpdateWarehouseDto, actor: AuthUser) {
@@ -179,6 +287,9 @@ export class OrgService {
       }
       if (dto.status !== undefined && dto.status !== warehouse.status) {
         if (dto.status === "Inactive") await this.assertWarehouseCanDeactivate(tx, warehouse.id);
+        if (dto.status === "Active" && warehouse.branch.status !== "Active") {
+          throw new BadRequestException("Branch is inactive; reactivate it before reactivating this warehouse");
+        }
         data.status = dto.status;
         changes.status = { from: warehouse.status, to: dto.status };
       }

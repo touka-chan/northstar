@@ -70,10 +70,23 @@ describe("Branch and warehouse management (e2e)", () => {
   const createdWarehouses: string[] = [];
   const createdPurchaseOrders: string[] = [];
 
-  /** A new branch is not in the admin's access list: grant it so the company-wide heuristic holds. */
-  const grantAdmin = async (branchId: string) => {
-    await prisma.userBranchAccess.create({ data: { userId: adminUserId, branchId } });
+  /** Users assigned every currently-active branch right now (strict company-wide). */
+  const companyWideUserIds = async (excludeAssignedTo?: string): Promise<string[]> => {
+    const active = await prisma.branch.findMany({ where: { companyId, status: "Active" }, select: { id: true } });
+    const users = await prisma.user.findMany({
+      where: { companyId },
+      select: { id: true, branchAccess: { select: { branchId: true } } },
+    });
+    return users
+      .filter((user) => {
+        const assigned = new Set(user.branchAccess.map((access) => access.branchId));
+        return active.every((branch) => assigned.has(branch.id)) && !(excludeAssignedTo && assigned.has(excludeAssignedTo));
+      })
+      .map((user) => user.id);
   };
+
+  const hasAccess = async (userId: string, branchId: string) =>
+    Boolean(await prisma.userBranchAccess.findUnique({ where: { userId_branchId: { userId, branchId } } }));
 
   beforeAll(async () => {
     admin = await login("paolo.lim@northstar.ph");
@@ -122,19 +135,25 @@ describe("Branch and warehouse management (e2e)", () => {
     await prisma.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: { in: createdPurchaseOrders } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: createdPurchaseOrders } } });
     await prisma.inventoryBalance.deleteMany({ where: { warehouseId: { in: createdWarehouses } } });
-    await prisma.userBranchAccess.deleteMany({ where: { userId: adminUserId, branchId: { in: createdBranches } } });
+    // Creation/reactivation grants access to every company-wide user, not just the admin.
+    await prisma.userBranchAccess.deleteMany({ where: { branchId: { in: createdBranches } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: createdWarehouses } } });
     await prisma.branch.deleteMany({ where: { id: { in: createdBranches } } });
     await prisma.$disconnect();
   });
 
   it("creates and edits a branch, normalizing the code", async () => {
+    const eligibleBefore = await companyWideUserIds();
+    expect(eligibleBefore).toContain(adminUserId);
     const created = await call("POST", "/branches", { code: "tst-b1", name: "Test Branch One", address: "1 Test St" }, admin);
     expect(created.status).toBe(201);
     expect(created.json.code).toBe("TST-B1");
     const id = created.json.id as string;
     createdBranches.push(id);
-    await grantAdmin(id);
+    // Company-wide users are granted the new branch in the creation transaction;
+    // a branch-scoped user (ben) gets nothing.
+    expect(await hasAccess(adminUserId, id)).toBe(true);
+    expect(await hasAccess(benUserId, id)).toBe(false);
 
     const updated = await call("PATCH", `/branches/${id}`, { name: "Test Branch Renamed", address: "2 Test St" }, admin);
     expect(updated.status).toBe(200);
@@ -144,13 +163,61 @@ describe("Branch and warehouse management (e2e)", () => {
     const audit = await prisma.auditLog.findMany({ where: { action: "branch.created", entityId: id } });
     expect(audit).toHaveLength(1);
     expect(audit[0].branchId).toBe(id);
-    expect(audit[0].metadata).toEqual({ code: "TST-B1" });
+    expect(audit[0].metadata).toEqual({ code: "TST-B1", name: "Test Branch One", grantedUsers: eligibleBefore.length });
     const auditUpdate = await prisma.auditLog.findMany({ where: { action: "branch.updated", entityId: id } });
     expect(auditUpdate).toHaveLength(1);
     expect(auditUpdate[0].metadata).toEqual({
       code: "TST-B1",
       changes: { name: { from: "Test Branch One", to: "Test Branch Renamed" }, address: { from: "1 Test St", to: "2 Test St" } },
     } as unknown as Json);
+  });
+
+  it("keeps the creator company-wide after creating a branch, with no manual re-grant", async () => {
+    const suffix = RUN.slice(-6);
+    const first = await call("POST", "/branches", { code: `CW${suffix}A`, name: "Company Wide One" }, admin);
+    expect(first.status).toBe(201);
+    const firstId = first.json.id as string;
+    createdBranches.push(firstId);
+
+    // The creator still sees the new branch and can immediately act in it.
+    const listed = (await call("GET", "/branches", undefined, admin)).json as unknown as { id: string }[];
+    expect(listed.map((branch) => branch.id)).toContain(firstId);
+    const warehouse = await call(
+      "POST",
+      "/warehouses",
+      { code: `CW${suffix}W`, name: "Company Wide Warehouse", branchId: firstId },
+      admin
+    );
+    expect(warehouse.status).toBe(201);
+    createdWarehouses.push(warehouse.json.id as string);
+
+    // ... and can immediately create a second branch (which requires company-wide access).
+    const second = await call("POST", "/branches", { code: `CW${suffix}B`, name: "Company Wide Two" }, admin);
+    expect(second.status).toBe(201);
+    createdBranches.push(second.json.id as string);
+    expect(await hasAccess(adminUserId, second.json.id as string)).toBe(true);
+    expect(await hasAccess(benUserId, firstId)).toBe(false);
+  });
+
+  it("grants both branches to every company-wide user when two branches are created in parallel", async () => {
+    const eligible = await companyWideUserIds();
+    expect(eligible).toContain(adminUserId);
+    const suffix = RUN.slice(-6);
+    const [one, two] = await Promise.all([
+      call("POST", "/branches", { code: `PA${suffix}`, name: "Parallel One" }, admin),
+      call("POST", "/branches", { code: `PB${suffix}`, name: "Parallel Two" }, admin),
+    ]);
+    expect(one.status).toBe(201);
+    expect(two.status).toBe(201);
+    const ids = [one.json.id as string, two.json.id as string];
+    createdBranches.push(...ids);
+
+    for (const id of ids) {
+      const assigned = await prisma.userBranchAccess.findMany({ where: { branchId: id }, select: { userId: true } });
+      expect(assigned.map((access) => access.userId).sort()).toEqual([...eligible].sort());
+    }
+    expect(await hasAccess(benUserId, ids[0])).toBe(false);
+    expect(await hasAccess(benUserId, ids[1])).toBe(false);
   });
 
   it("rejects duplicate and invalid branch codes and code changes", async () => {
@@ -191,6 +258,8 @@ describe("Branch and warehouse management (e2e)", () => {
 
     // ben is branch-scoped (MNL) and now holds both permissions through a test role.
     expect((await call("POST", "/branches", { code: "NOPE3", name: "Nope" }, ben)).status).toBe(403);
+    // Editing a branch also requires company-wide access, even with branch.manage.
+    expect((await call("PATCH", `/branches/${qc.id}`, { name: "Ben Rename" }, ben)).status).toBe(403);
     expect((await call("POST", "/warehouses", { code: "NOPE4", name: "Nope", branchId: qc.id }, ben)).status).toBe(403);
     const scopedWarehouse = await call("POST", "/warehouses", { code: `S${RUN.slice(-5)}`, name: "Scoped ok", branchId: mnl.id }, ben);
     expect(scopedWarehouse.status).toBe(201);
@@ -244,9 +313,66 @@ describe("Branch and warehouse management (e2e)", () => {
     const created = await call("POST", "/branches", { code: `B${RUN.slice(-5)}`, name: "Empty Branch" }, admin);
     const id = created.json.id as string;
     createdBranches.push(id);
-    await grantAdmin(id);
     expect((await call("PATCH", `/branches/${id}`, { status: "Inactive" }, admin)).json.status).toBe("Inactive");
+    // Deactivation drops the active count while assignments stay, so the admin
+    // remains company-wide: the reactivation below (which requires it) succeeds.
+    // An inactive branch cannot take a new active warehouse.
+    const warehouse = await call(
+      "POST",
+      "/warehouses",
+      { code: `X${RUN.slice(-6)}`, name: "Too Early", branchId: id },
+      admin
+    );
+    expect(warehouse.status).toBe(400);
+    expect(String(warehouse.json.message)).toContain("inactive");
     expect((await call("PATCH", `/branches/${id}`, { status: "Active" }, admin)).json.status).toBe("Active");
+    // Assignments persisted through deactivation, so reactivation grants no new
+    // rows and never duplicates the admin's.
+    const reactivated = await prisma.auditLog.findFirstOrThrow({ where: { action: "branch.reactivated", entityId: id } });
+    expect(reactivated.metadata).toEqual({
+      code: `B${RUN.slice(-5)}`,
+      changes: { status: { from: "Inactive", to: "Active" } },
+      grantedUsers: 0,
+    } as unknown as Json);
+    expect(await prisma.userBranchAccess.count({ where: { userId: adminUserId, branchId: id } })).toBe(1);
+  });
+
+  it("restores company-wide scope for company-wide users when an inactive branch is reactivated", async () => {
+    const code = `R${RUN.slice(-6)}`;
+    const created = await call("POST", "/branches", { code, name: "Dormant Branch", status: "Inactive" }, admin);
+    expect(created.status).toBe(201);
+    expect(created.json.status).toBe("Inactive");
+    const id = created.json.id as string;
+    createdBranches.push(id);
+    // Created inactive: nobody is granted yet.
+    const createdAudit = await prisma.auditLog.findFirstOrThrow({ where: { action: "branch.created", entityId: id } });
+    expect(createdAudit.metadata).toEqual({ code, name: "Dormant Branch", grantedUsers: 0 });
+    expect(await hasAccess(adminUserId, id)).toBe(false);
+
+    const eligible = await companyWideUserIds();
+    expect(eligible).toContain(adminUserId);
+    const reactivated = await call("PATCH", `/branches/${id}`, { status: "Active" }, admin);
+    expect(reactivated.status).toBe(200);
+    expect(reactivated.json.status).toBe("Active");
+
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: "branch.reactivated", entityId: id } });
+    expect(audit.metadata).toEqual({
+      code,
+      changes: { status: { from: "Inactive", to: "Active" } },
+      grantedUsers: eligible.length,
+    } as unknown as Json);
+    for (const userId of eligible) expect(await hasAccess(userId, id)).toBe(true);
+    expect(await hasAccess(benUserId, id)).toBe(false);
+
+    // The restored scope is usable immediately.
+    const warehouse = await call(
+      "POST",
+      "/warehouses",
+      { code: `RW${RUN.slice(-6)}`, name: "Reactivated Warehouse", branchId: id },
+      admin
+    );
+    expect(warehouse.status).toBe(201);
+    createdWarehouses.push(warehouse.json.id as string);
   });
 
   it("rejects new documents for an inactive warehouse", async () => {
@@ -267,12 +393,40 @@ describe("Branch and warehouse management (e2e)", () => {
     const created = await call("POST", "/branches", { code: `A${RUN.slice(-5)}`, name: "Atomic Branch" }, admin);
     const id = created.json.id as string;
     createdBranches.push(id);
-    await grantAdmin(id);
     const failed = await call("PATCH", `/branches/${id}`, { name: `${AUDIT_FAIL_SENTINEL}Name` }, admin);
     expect(failed.status).toBe(500);
     const branch = await prisma.branch.findUniqueOrThrow({ where: { id } });
     expect(branch.name).toBe("Atomic Branch");
     expect(await prisma.auditLog.count({ where: { entityId: id, action: "branch.updated" } })).toBe(0);
+  });
+
+  it("rolls back branch creation and its grants when the audit write fails", async () => {
+    const code = `Z${RUN.slice(-6)}`;
+    // The sentinel rides in the branch name, which the branch.created audit
+    // metadata carries; the grant runs before the audit insert in the same
+    // transaction, so the failure must undo both.
+    const failed = await call("POST", "/branches", { code, name: `${AUDIT_FAIL_SENTINEL}Atomic Branch` }, admin);
+    expect(failed.status).toBe(500);
+    expect(await prisma.branch.findFirst({ where: { companyId, code } })).toBeNull();
+    expect(await prisma.userBranchAccess.count({ where: { branch: { code } } })).toBe(0);
+    expect(await prisma.auditLog.count({ where: { action: "branch.created", metadata: { path: ["code"], equals: code } } })).toBe(0);
+
+    // Same guarantee on reactivation: the branch stays inactive and ungranted.
+    const reactivateCode = `Y${RUN.slice(-6)}`;
+    const dormant = await call("POST", "/branches", { code: reactivateCode, name: "Atomic Dormant", status: "Inactive" }, admin);
+    expect(dormant.status).toBe(201);
+    const dormantId = dormant.json.id as string;
+    createdBranches.push(dormantId);
+    const failedReactivation = await call(
+      "PATCH",
+      `/branches/${dormantId}`,
+      { status: "Active", name: `${AUDIT_FAIL_SENTINEL}Renamed` },
+      admin
+    );
+    expect(failedReactivation.status).toBe(500);
+    expect((await prisma.branch.findUniqueOrThrow({ where: { id: dormantId } })).status).toBe("Inactive");
+    expect(await hasAccess(adminUserId, dormantId)).toBe(false);
+    expect(await prisma.auditLog.count({ where: { action: "branch.reactivated", entityId: dormantId } })).toBe(0);
   });
 
   it("migrates the permissions idempotently and grants exactly the admin roles", async () => {

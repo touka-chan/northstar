@@ -29,6 +29,7 @@ export class CreateBranchDto {
 export class UpdateBranchDto {
   @IsOptional()
   @IsString()
+  @Matches(CODE_PATTERN, { message: "code must be 2-10 letters, digits or hyphens" })
   code?: string;
 
   @IsOptional()
@@ -73,6 +74,7 @@ export class CreateWarehouseDto {
 export class UpdateWarehouseDto {
   @IsOptional()
   @IsString()
+  @Matches(CODE_PATTERN, { message: "code must be 2-10 letters, digits or hyphens" })
   code?: string;
 
   @IsOptional()

@@ -74,10 +74,12 @@ export class CountsService {
   async create(dto: CreateCountDto, actor: AuthUser) {
     const warehouse = await this.prisma.warehouse.findFirst({
       where: { id: dto.warehouseId, branch: { companyId: actor.companyId } },
+      include: { branch: true },
     });
     if (!warehouse) throw new BadRequestException("Warehouse not found");
     this.scope.assertBranch(actor, warehouse.branchId);
     assertActive(warehouse, "Warehouse");
+    assertActive(warehouse.branch, "Branch");
 
     const balances = await this.prisma.inventoryBalance.findMany({
       where: { companyId: actor.companyId, warehouseId: warehouse.id, onHand: { gt: 0 } },
