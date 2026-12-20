@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { createHash, randomBytes } from "node:crypto";
@@ -243,9 +243,17 @@ export class AuthService {
   }
 
   async resetPassword(token: string, password: string) {
-    const record = await this.prisma.passwordResetToken.findUnique({ where: { tokenHash: sha256(token) } });
+    const record = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash: sha256(token) },
+      include: { user: { include: { roles: { include: { role: true } } } } },
+    });
     if (!record || record.usedAt || record.expiresAt < new Date()) {
       throw new BadRequestException("Invalid or expired reset token");
+    }
+    // The shared public demo account must not change its own password: a
+    // visitor holding the reset token could lock every other visitor out.
+    if (record.user.roles.some((entry) => entry.role.name === "Demo Viewer")) {
+      throw new ForbiddenException("The demo account cannot change its password");
     }
     const passwordHash = await hashPassword(password);
     await this.prisma.$transaction(async (tx) => {

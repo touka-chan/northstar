@@ -22,6 +22,7 @@ const ROLES = [
   "Company Owner",
   "Super Admin",
   "Company Admin",
+  "Demo Viewer",
   "Branch Manager",
   "Purchasing Officer",
   "Warehouse Staff",
@@ -75,10 +76,34 @@ const PERMISSIONS = [
 
 const READS = PERMISSIONS.filter((permission) => permission.endsWith(".read"));
 
+/**
+ * Read-only set for the public demo account. Must match the grants in
+ * prisma/migrations/20261221100000_demo_viewer_role/migration.sql: no write,
+ * approval, administration, audit, settings or session permissions, and no
+ * employee.read (it returns account emails).
+ */
+const DEMO_VIEWER_PERMISSIONS = [
+  "dashboard.read",
+  "product.read",
+  "supplier.read",
+  "customer.read",
+  "inventory.read",
+  "stock_count.read",
+  "transfer.read",
+  "purchase_order.read",
+  "goods_receipt.read",
+  "quotation.read",
+  "sales_order.read",
+  "invoice.read",
+  "payment.read",
+  "report.read",
+];
+
 const ROLE_PERMISSIONS: Record<RoleName, string[]> = {
   "Company Owner": [...PERMISSIONS],
   "Super Admin": [...PERMISSIONS],
   "Company Admin": [...PERMISSIONS],
+  "Demo Viewer": DEMO_VIEWER_PERMISSIONS,
   "Branch Manager": [...READS, "purchase_order.create", "purchase_order.approve", "approval.decide", "goods_receipt.post", "inventory.adjust", "report.export", "supplier.create", "customer.create", "employee.manage", "sales_order.dispatch", "transfer.manage"],
   "Purchasing Officer": [
     "dashboard.read", "product.read", "supplier.read", "customer.read", "inventory.read",
@@ -99,6 +124,7 @@ const ROLE_BRANCH_SCOPE: Record<RoleName, "all" | BranchCode[]> = {
   "Company Owner": "all",
   "Super Admin": "all",
   "Company Admin": "all",
+  "Demo Viewer": "all",
   "Branch Manager": ["MNL"],
   "Purchasing Officer": ["MNL", "QC"],
   "Warehouse Staff": ["QC"],

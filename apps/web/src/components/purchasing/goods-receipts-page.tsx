@@ -26,6 +26,7 @@ export function GoodsReceiptsPage() {
 }
 
 function ApiGoodsReceipts({ token }: { token: string }) {
+  const { can } = useSession();
   const [rows, setRows] = useState<ApiGoodsReceipt[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +95,7 @@ function ApiGoodsReceipts({ token }: { token: string }) {
           </h1>
           <p className="mt-1 text-[12.5px] font-medium text-ink-3">Posted receiving documents. Accepted units already increased stock.</p>
         </div>
-        <Link href="/goods-receipts/new" className="btn-primary">New receipt</Link>
+        {can("goods_receipt.post") ? <Link href="/goods-receipts/new" className="btn-primary">New receipt</Link> : null}
       </header>
 
       <section aria-label="Goods receipts summary" className="grid gap-4 sm:grid-cols-3">

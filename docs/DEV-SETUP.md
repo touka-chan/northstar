@@ -79,6 +79,22 @@ npm run dev              # http://localhost:3000
 
 Sign in with one of the seeded demo accounts (see `apps/api/prisma/seed.ts`).
 
+## Demo account (read-only)
+
+The `Demo Viewer` role is made for the public demo: it can only read business
+data. It cannot create, edit, approve, post, dispatch, receive, adjust or manage
+anything, cannot read users, roles, the audit log or settings, and cannot change
+its own password (the reset flow refuses it).
+
+- The role comes from the seed locally and from the
+  `20261221100000_demo_viewer_role` migration in production.
+- Users & Roles can assign the role to an account, but there is no
+  user-creation or branch-assignment screen yet (the invite dialog is demo
+  only): create the demo account and its `UserBranchAccess` rows for every
+  branch with a Prisma script or the database console.
+- Sign in with that account to check the demo: only permitted modules appear in
+  the navigation and write actions are hidden on every screen.
+
 ## 5. Tests
 
 ```powershell

@@ -149,6 +149,7 @@ function ApiTransfersList({ data }: { data: Transfers }) {
 /* ------------------------------------------------------------------ */
 
 export function ApiTransferDetail({ number }: { number: string }) {
+  const { can } = useSession();
   const data = useTransfers();
   const { toast } = useToast();
   const dispatchKey = useRef<string>(globalThis.crypto?.randomUUID?.() ?? `trf-${Date.now()}`);
@@ -237,11 +238,13 @@ export function ApiTransferDetail({ number }: { number: string }) {
             {transfer.from.code} → {transfer.to.code} · requested by {transfer.requestedBy ?? "unknown"}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {transfer.status === "Submitted" ? <Button onClick={() => setConfirm("approve")}>Approve</Button> : null}
-          {transfer.status === "Approved" ? <Button onClick={() => setConfirm("dispatch")}>Dispatch</Button> : null}
-          {["In Transit", "Partially Received"].includes(transfer.status) ? <Button onClick={openReceive}>Receive goods</Button> : null}
-        </div>
+        {can("transfer.manage") ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {transfer.status === "Submitted" ? <Button onClick={() => setConfirm("approve")}>Approve</Button> : null}
+            {transfer.status === "Approved" ? <Button onClick={() => setConfirm("dispatch")}>Dispatch</Button> : null}
+            {["In Transit", "Partially Received"].includes(transfer.status) ? <Button onClick={openReceive}>Receive goods</Button> : null}
+          </div>
+        ) : null}
       </header>
 
       <section aria-label="Transfer summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

@@ -67,6 +67,7 @@ export function StockCountsPage() {
 }
 
 function ApiCountsList({ data }: { data: Counts }) {
+  const { can } = useSession();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [branches, setBranches] = useState<ApiBranch[]>([]);
@@ -125,10 +126,12 @@ function ApiCountsList({ data }: { data: Counts }) {
           </h1>
           <p className="mt-1 text-[12.5px] font-medium text-ink-3">Physical count sessions and variance review.</p>
         </div>
-        <Button onClick={() => setOpen(true)}>
-          <IconPlus className="size-3.5" />
-          New count
-        </Button>
+        {can("inventory.adjust") ? (
+          <Button onClick={() => setOpen(true)}>
+            <IconPlus className="size-3.5" />
+            New count
+          </Button>
+        ) : null}
       </header>
 
       <section aria-label="Stock counts summary" className="grid gap-4 sm:grid-cols-3">
@@ -221,6 +224,7 @@ export function ApiCountSheet({ number }: { number: string }) {
 }
 
 function ApiCountSheetForm({ count, data }: { count: ApiStockCount; data: Counts }) {
+  const { can } = useSession();
   const { toast } = useToast();
   const postKey = useRef<string>(globalThis.crypto?.randomUUID?.() ?? `cnt-${Date.now()}`);
   const [values, setValues] = useState<Record<string, string>>(() =>
@@ -306,15 +310,17 @@ function ApiCountSheetForm({ count, data }: { count: ApiStockCount; data: Counts
             Full count · {count.warehouse.code} · counted by {count.countedBy ?? "unknown"}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {editable ? <Button variant="secondary" onClick={() => void save()} disabled={busy}>Save counts</Button> : null}
-          {["Counting", "Submitted"].includes(count.status) ? (
-            <Button onClick={() => setConfirm("approve")} disabled={busy || countedLines < count.items.length}>Approve variances</Button>
-          ) : null}
-          {count.status === "Approved" ? (
-            <Button variant="danger" onClick={() => setConfirm("post")} disabled={busy}>Post adjustments</Button>
-          ) : null}
-        </div>
+        {can("inventory.adjust") ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {editable ? <Button variant="secondary" onClick={() => void save()} disabled={busy}>Save counts</Button> : null}
+            {["Counting", "Submitted"].includes(count.status) ? (
+              <Button onClick={() => setConfirm("approve")} disabled={busy || countedLines < count.items.length}>Approve variances</Button>
+            ) : null}
+            {count.status === "Approved" ? (
+              <Button variant="danger" onClick={() => setConfirm("post")} disabled={busy}>Post adjustments</Button>
+            ) : null}
+          </div>
+        ) : null}
       </header>
 
       {error ? (
@@ -358,7 +364,7 @@ function ApiCountSheetForm({ count, data }: { count: ApiStockCount; data: Counts
                     <input
                       inputMode="numeric"
                       value={values[line.id] ?? ""}
-                      disabled={!editable}
+                      disabled={!editable || !can("inventory.adjust")}
                       onChange={(event) => setValues((current) => ({ ...current, [line.id]: event.target.value.replace(/[^0-9]/g, "") }))}
                       aria-label={`Counted quantity for ${line.product.name}`}
                       placeholder="—"

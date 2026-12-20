@@ -39,6 +39,7 @@ export const ROLE_BRANCH_SCOPE: Record<Role, "all" | BranchCode[]> = {
   "Finance Officer": "all",
   "HR Officer": "all",
   Auditor: "all",
+  "Demo Viewer": "all",
 };
 
 export function allowedBranches(role: Role): BranchCode[] {

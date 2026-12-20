@@ -17,7 +17,8 @@ export type Role =
   | "Sales Staff"
   | "Finance Officer"
   | "HR Officer"
-  | "Auditor";
+  | "Auditor"
+  | "Demo Viewer";
 
 export type Permission =
   | "dashboard.read"
@@ -78,6 +79,7 @@ export const ROLES: Role[] = [
   "Finance Officer",
   "HR Officer",
   "Auditor",
+  "Demo Viewer",
 ];
 
 export const PERSONAS: Record<Role, Persona> = {
@@ -92,6 +94,7 @@ export const PERSONAS: Record<Role, Persona> = {
   "Finance Officer": { role: "Finance Officer", name: "Luis Cruz", initials: "LC", title: "Finance officer", email: "luis.cruz@northstar.ph" },
   "HR Officer": { role: "HR Officer", name: "Maya Garcia", initials: "MG", title: "HR officer", email: "maya.garcia@northstar.ph" },
   Auditor: { role: "Auditor", name: "Carla Domingo", initials: "CD", title: "Auditor", email: "carla.domingo@northstar.ph" },
+  "Demo Viewer": { role: "Demo Viewer", name: "Demo Viewer", initials: "DV", title: "Read-only demo", email: "demo.viewer@northstar.ph" },
 };
 
 /** The employee account for an email, or undefined for an unknown address. */
@@ -144,6 +147,24 @@ const WRITES: Permission[] = [
 ];
 
 const ALL: Permission[] = [...READS, ...WRITES];
+
+/** Read-only business data, mirroring the API "Demo Viewer" grants. */
+const DEMO_VIEWER: Permission[] = [
+  "dashboard.read",
+  "product.read",
+  "supplier.read",
+  "customer.read",
+  "inventory.read",
+  "stock_count.read",
+  "transfer.read",
+  "purchase_order.read",
+  "goods_receipt.read",
+  "quotation.read",
+  "sales_order.read",
+  "invoice.read",
+  "payment.read",
+  "report.read",
+];
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   "Company Owner": ALL,
@@ -231,6 +252,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   ],
   "HR Officer": ["dashboard.read", "employee.read", "employee.manage", "report.read"],
   Auditor: READS,
+  "Demo Viewer": DEMO_VIEWER,
 };
 
 export function can(role: Role, permission: Permission): boolean {
