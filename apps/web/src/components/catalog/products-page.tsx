@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { useSession } from "@/components/session-provider";
 import { MODULE_BY_PATH } from "@/lib/modules";
 import { ModulePage } from "@/components/module/module-page";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ export function ProductsPage() {
 }
 
 function ApiProducts({ catalog }: { catalog: Catalog }) {
+  const { can } = useSession();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
@@ -54,10 +56,12 @@ function ApiProducts({ catalog }: { catalog: Catalog }) {
             Product catalog, pricing and reorder thresholds from the Northstar API.
           </p>
         </div>
-        <Link href="/products/new" className="btn-primary">
-          <IconPlus className="size-3.5" />
-          New product
-        </Link>
+        {can("product.create") ? (
+          <Link href="/products/new" className="btn-primary">
+            <IconPlus className="size-3.5" />
+            New product
+          </Link>
+        ) : null}
       </header>
 
       {catalog.loading ? (

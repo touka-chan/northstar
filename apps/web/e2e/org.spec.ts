@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, SCOPED_USER, createBranchViaUi, createWarehouseViaUi, loginAs, tableRow, uniqueCode } from "./helpers";
 
@@ -125,6 +127,41 @@ test.describe("Organization screens (bearer mode)", () => {
     await tableRow(page, warehouseCode).getByRole("button", { name: "Reactivate" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Reactivate" }).click();
     await expect(tableRow(page, warehouseCode).getByText("Active", { exact: true })).toBeVisible();
+  });
+
+  test("i. demo viewer sees read-only screens with no write actions", async ({ page }) => {
+    // Created by global-setup.ts at runtime (no committed user or password).
+    const { email } = JSON.parse(
+      readFileSync(path.join(__dirname, "..", ".tmp-uitest", "demo-viewer.json"), "utf8")
+    ) as { email: string };
+    await loginAs(page, { email, password: ADMIN.password });
+
+    // Organization screens: lists visible, every manage action hidden.
+    await page.goto("/branches");
+    await expect(page.getByRole("heading", { name: "Branches" })).toBeVisible();
+    await expect(tableRow(page, "MNL")).toBeVisible();
+    for (const name of ["New branch", "Edit", "Deactivate", "Reactivate"]) {
+      await expect(page.getByRole("button", { name })).toHaveCount(0);
+    }
+    await page.goto("/warehouses");
+    await expect(page.getByRole("heading", { name: "Warehouses" })).toBeVisible();
+    for (const name of ["New warehouse", "Edit", "Deactivate", "Reactivate"]) {
+      await expect(page.getByRole("button", { name })).toHaveCount(0);
+    }
+
+    // A sales and a purchasing screen plus stock counts: no write entry points.
+    await page.goto("/sales-orders");
+    await expect(page.getByRole("heading", { name: "Sales Orders" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "New sales order" })).toHaveCount(0);
+    await page.goto("/purchase-orders");
+    await expect(page.getByRole("link", { name: "New purchase order" })).toHaveCount(0);
+    await page.goto("/stock-counts");
+    await expect(page.getByRole("button", { name: "New count" })).toHaveCount(0);
+
+    // Administration is not navigable for this role.
+    await expect(page.getByRole("link", { name: "Audit Log" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Users & Roles" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
   });
 
   test("g. scoped non-admin user sees read-only pages and not the unassigned test branch", async ({ browser }) => {

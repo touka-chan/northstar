@@ -96,6 +96,42 @@ export default async function globalSetup(): Promise<void> {
   writeFileSync(path.join(TMP_DIR, "api.pid"), String(api.pid));
   await waitFor(`http://localhost:${API_PORT}/api/health`, "API");
 
+  // A Demo Viewer account for the read-only UI test, created at runtime only:
+  // no user or password is committed. It reuses the seeded admin's password
+  // hash (so the spec signs in with the known seed password) and its generated
+  // email is written to the gitignored temp folder.
+  const { PrismaClient } = apiRequire("@prisma/client") as {
+    PrismaClient: new (options: { adapter: unknown }) => {
+      user: {
+        findUniqueOrThrow: (args: unknown) => Promise<{ id: string; companyId: string; passwordHash: string }>;
+        create: (args: unknown) => Promise<{ id: string }>;
+      };
+      role: { findFirstOrThrow: (args: unknown) => Promise<{ id: string }> };
+      branch: { findMany: (args: unknown) => Promise<{ id: string }[]> };
+      $disconnect: () => Promise<void>;
+    };
+  };
+  const { PrismaPg } = apiRequire("@prisma/adapter-pg") as { PrismaPg: new (options: { connectionString: string }) => unknown };
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: DATABASE_URL }) });
+  try {
+    const admin = await prisma.user.findUniqueOrThrow({ where: { email: "paolo.lim@northstar.ph" } });
+    const role = await prisma.role.findFirstOrThrow({ where: { name: "Demo Viewer", companyId: admin.companyId } });
+    const branches = await prisma.branch.findMany({ where: { companyId: admin.companyId }, select: { id: true } });
+    const email = `demo.viewer.${Date.now()}@northstar.ph`;
+    await prisma.user.create({
+      data: {
+        companyId: admin.companyId,
+        email,
+        passwordHash: admin.passwordHash,
+        roles: { create: [{ roleId: role.id }] },
+        branchAccess: { create: branches.map((branch) => ({ branchId: branch.id })) },
+      },
+    });
+    writeFileSync(path.join(TMP_DIR, "demo-viewer.json"), JSON.stringify({ email }));
+  } finally {
+    await prisma.$disconnect();
+  }
+
   // Build the web app for the selected auth mode (NEXT_PUBLIC_* are inlined
   // at build time), then serve the production build.
   const webBuildEnv = COOKIE_MODE

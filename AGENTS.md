@@ -48,6 +48,12 @@ Northstar ERP monorepo: `apps/api` (NestJS 12 + Prisma 7 + PostgreSQL),
 - Tests use an embedded PostgreSQL (no Docker); the API e2e harness starts its
   own database and API.
 
+## Demo account
+
+- The `Demo Viewer` role is read-only by design: never grant it a write,
+  administration, audit, settings or session permission, and never let it
+  change its own password.
+
 ## Code conventions
 
 - Do not rename existing audit action names - they are a stable contract.
