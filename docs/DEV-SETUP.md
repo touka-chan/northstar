@@ -1,0 +1,120 @@
+# Local Development Setup
+
+From zero to a running Northstar ERP on your own machine. Verified on Windows 11
+with Node.js 24 (the version CI uses) and npm 11; the commands are the same on
+Linux/macOS unless noted.
+
+## Prerequisites
+
+| Requirement | Notes |
+|---|---|
+| Node.js 24 | The version `.github/workflows/ci.yml` uses. |
+| npm | Ships with Node. On Windows use `npm.cmd` if PowerShell blocks `npm.ps1` (see Common problems). |
+| Git | Any recent version. |
+| Microsoft Visual C++ Redistributable (x64) | **Windows only.** The embedded PostgreSQL binaries need the MSVC runtime; without it `initdb` exits with code `0xC0000135` (DLL not found). |
+| PostgreSQL 16+ | Optional: the repo can run an embedded PostgreSQL instead (no Docker, no admin rights). |
+
+## 1. Install dependencies
+
+```powershell
+cd apps/api ; npm ci
+cd ../web  ; npm ci
+```
+
+If npm reports packages with install scripts that are "not yet covered by
+allowScripts", approve them once per machine:
+
+```powershell
+cd apps/api ; npm install-scripts approve @embedded-postgres/windows-x64 @prisma/engines prisma
+cd ../web  ; npm install-scripts approve esbuild workerd
+```
+
+## 2. Environment files
+
+```powershell
+cd apps/api
+Copy-Item .env.example .env
+```
+
+Edit `apps/api/.env`:
+
+- `DATABASE_URL` - keep the default for the embedded database:
+  `postgresql://northstar:northstar@localhost:5432/northstar?schema=public`
+  (or point it at your own PostgreSQL).
+- `JWT_SECRET` - any long random string for local use. Never reuse a real one.
+- Everything else can stay commented out or empty for local development.
+
+The web app needs no `.env` locally: it defaults to `http://localhost:3001/api`.
+Copy `apps/web/.env.example` to `.env.local` only if you want a different API URL.
+
+## 3. Database: migrate and seed
+
+```powershell
+cd apps/api
+npm run db:dev          # terminal 1: embedded PostgreSQL on :5432 (data in .data/pg)
+```
+
+Keep that terminal running. In another terminal:
+
+```powershell
+cd apps/api
+npm run prisma:generate
+npm run prisma:migrate   # applies prisma/migrations
+npm run db:seed          # demo company, users, products, documents
+```
+
+`db:seed` resets the demo data. It is for local/test databases only - never run
+it against a real database.
+
+## 4. Run the apps
+
+```powershell
+cd apps/api
+npm run dev              # builds and starts the API on http://localhost:3001/api
+```
+
+```powershell
+cd apps/web
+npm run dev              # http://localhost:3000
+```
+
+Sign in with one of the seeded demo accounts (see `apps/api/prisma/seed.ts`).
+
+## 5. Tests
+
+```powershell
+cd apps/api
+npm run test:e2e         # Jest e2e: starts its own embedded PostgreSQL (:5434) and API (:3101)
+```
+
+```powershell
+cd apps/web
+npm run test:proxy       # same-origin proxy unit tests
+npm run test:org         # organization form validation tests
+npx playwright install chromium   # once
+npm run test:ui          # Playwright UI tests (boots the local stack on free ports)
+npm run test:ui:cookie   # same, in cookie-session mode
+```
+
+Lint, typecheck and build in both apps: `npm run lint`, `npm run typecheck`,
+`npm run build`.
+
+## Common problems
+
+- **`npm` fails with "running scripts is disabled on this system"** (PowerShell
+  execution policy): use `npm.cmd` instead of `npm`, or run
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+- **`npm ci` fails with EPERM / file in use**: a dev server is holding
+  `node_modules`. Stop the process listening on the web dev port (3010 in this
+  setup's convention, 3000 by default) and retry.
+- **Embedded PostgreSQL fails to initialize (`0xC0000135`)**: install the
+  Microsoft Visual C++ Redistributable (x64) and retry.
+- **`prisma generate` fails without a database**: it only needs the variable to
+  exist, e.g. `$env:DATABASE_URL = "postgresql://ci:ci@localhost:5432/ci"`.
+- **PostgreSQL will not start after a crash**: delete the stale
+  `apps/api/.data/pg/postmaster.pid` (only when no postgres process is running).
+- **Port already in use**: 5432 (database), 3001 (API), 3000 (web), 5434/3101
+  (e2e stack). Stop the other process or change the port in the env.
+- **The web app shows demo data instead of the API**: the API was unreachable -
+  check it is running and that `NEXT_PUBLIC_API_URL` matches its address, then
+  sign in again.
