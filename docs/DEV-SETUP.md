@@ -112,7 +112,12 @@ database and asks you to **type the database name**, then for:
 
 The password is only ever read from the hidden prompt - never from an argument
 or a file. Re-run the same command any time to rotate the password or unlock
-the account. Sign in with it afterwards: only permitted modules appear in the
+the account.
+
+It only ever modifies the demo account: an email that already belongs to an
+account with any role other than `Demo Viewer` is refused and nothing is
+changed, and an existing Employee record is renamed only when it is the demo
+one (`DEMO-VIEWER`). Sign in with it afterwards: only permitted modules appear in the
 navigation and write actions are hidden on every screen.
 
 ## 5. Tests

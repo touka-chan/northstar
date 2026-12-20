@@ -4,6 +4,12 @@
  * Active and unlocked, and keeps exactly the Demo Viewer role and access to
  * every active branch.
  *
+ * Safety guard: an email that already belongs to a non-demo account (any role
+ * other than Demo Viewer, e.g. a real admin) is refused before anything is
+ * changed, and an existing Employee record is only renamed when it is the demo
+ * one (employeeNo DEMO-VIEWER). A typo can never demote or lock out a real
+ * account.
+ *
  * Usage (from apps/api):
  *   npm run demo:user -- --confirm [--confirm-database-name <database name>]
  *
@@ -68,7 +74,20 @@ export async function provisionDemoUser(
   const passwordHash = await hashPassword(input.password);
 
   return prisma.$transaction(async (tx) => {
-    const existing = await tx.user.findUnique({ where: { email } });
+    const existing = await tx.user.findUnique({
+      where: { email },
+      include: { roles: { include: { role: true } }, employee: true },
+    });
+
+    // Never modify a real account because of a typo: only a demo account
+    // (exactly Demo Viewer) or a role-less account may be (re)provisioned.
+    if (existing) {
+      const roleNames = existing.roles.map((entry) => entry.role.name);
+      const isDemoAccount = roleNames.length === 0 || roleNames.every((name) => name === DEMO_ROLE);
+      if (!isDemoAccount) {
+        throw new Error("This email belongs to an existing non-demo account; refusing to modify it");
+      }
+    }
 
     // Only ever this account: update in place (also an unlock) or create it.
     const user = existing
@@ -80,7 +99,7 @@ export async function provisionDemoUser(
           data: { companyId: role.companyId, email, passwordHash },
         });
 
-    // Exactly the Demo Viewer role, replacing whatever was there.
+    // Exactly the Demo Viewer role.
     await tx.userRole.deleteMany({ where: { userId: user.id } });
     await tx.userRole.create({ data: { userId: user.id, roleId: role.id } });
 
@@ -91,21 +110,27 @@ export async function provisionDemoUser(
     });
 
     // The visible display name comes from the employee record ("Demo Viewer"
-    // in the UI); keep it in sync when the account already has one.
-    await tx.employee.upsert({
-      where: { userId: user.id },
-      create: {
-        companyId: role.companyId,
-        userId: user.id,
-        branchId: branches[0].id,
-        employeeNo: DEMO_EMPLOYEE_NO,
-        firstName: "Demo",
-        lastName: "Viewer",
-        position: "Read-only demo",
-        status: "Active",
-      },
-      update: { firstName: "Demo", lastName: "Viewer", status: "Active" },
-    });
+    // in the UI). Create it only when the account has none, and rename it only
+    // when it is the demo record - a real employee record is never touched.
+    if (!existing?.employee) {
+      await tx.employee.create({
+        data: {
+          companyId: role.companyId,
+          userId: user.id,
+          branchId: branches[0].id,
+          employeeNo: DEMO_EMPLOYEE_NO,
+          firstName: "Demo",
+          lastName: "Viewer",
+          position: "Read-only demo",
+          status: "Active",
+        },
+      });
+    } else if (existing.employee.employeeNo === DEMO_EMPLOYEE_NO) {
+      await tx.employee.update({
+        where: { userId: user.id },
+        data: { firstName: "Demo", lastName: "Viewer", status: "Active" },
+      });
+    }
 
     await tx.auditLog.create({
       data: {

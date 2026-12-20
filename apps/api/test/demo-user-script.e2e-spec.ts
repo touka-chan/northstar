@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { TEST_DATABASE_URL } from "./env";
+import { hashPassword } from "../src/auth/password";
 import { DEMO_ROLE, provisionDemoUser } from "../scripts/create-demo-user";
 
 jest.setTimeout(300_000);
@@ -44,6 +45,7 @@ describe("Demo account provisioning script (e2e)", () => {
   let companyId = "";
   let activeBranches = 0;
   let userId = "";
+  const rolelessIds: string[] = [];
 
   beforeAll(async () => {
     const role = await prisma.role.findFirstOrThrow({ where: { name: DEMO_ROLE } });
@@ -52,10 +54,10 @@ describe("Demo account provisioning script (e2e)", () => {
   });
 
   afterAll(async () => {
-    if (userId) {
-      await prisma.auditLog.deleteMany({ where: { entityId: userId } });
-      await prisma.employee.deleteMany({ where: { userId } });
-      await prisma.user.delete({ where: { id: userId } }).catch(() => undefined);
+    for (const id of [userId, ...rolelessIds]) {
+      await prisma.auditLog.deleteMany({ where: { entityId: id } });
+      await prisma.employee.deleteMany({ where: { userId: id } });
+      await prisma.user.delete({ where: { id } }).catch(() => undefined);
     }
     await prisma.$disconnect();
   });
@@ -87,9 +89,7 @@ describe("Demo account provisioning script (e2e)", () => {
     expect((await call("GET", "/purchase-orders", undefined, token)).status).toBe(200);
   });
 
-  it("re-running updates instead of duplicating: password, unlock and a single role", async () => {
-    const auditor = await prisma.role.findFirstOrThrow({ where: { name: "Auditor", companyId } });
-    await prisma.userRole.create({ data: { userId, roleId: auditor.id } });
+  it("re-running updates instead of duplicating: password and unlock", async () => {
     await prisma.user.update({
       where: { id: userId },
       data: { status: "Inactive", failedLoginCount: 4, lockedUntil: new Date(Date.now() + 600_000) },
@@ -114,6 +114,56 @@ describe("Demo account provisioning script (e2e)", () => {
     const audits = await prisma.auditLog.findMany({ where: { action: "user.demo_provisioned", entityId: userId } });
     expect(audits).toHaveLength(2);
     expect(audits.map((entry) => (entry.metadata as { created: boolean }).created).sort()).toEqual([false, true]);
+  });
+
+  it("refuses an existing non-demo account (admin) and leaves it unchanged", async () => {
+    const admin = await prisma.user.findUniqueOrThrow({
+      where: { email: "paolo.lim@northstar.ph" },
+      include: { roles: true, employee: true, branchAccess: true },
+    });
+    await expect(provisionDemoUser(prisma, { email: admin.email, password })).rejects.toThrow(
+      "This email belongs to an existing non-demo account; refusing to modify it"
+    );
+
+    const after = await prisma.user.findUniqueOrThrow({
+      where: { id: admin.id },
+      include: { roles: true, employee: true, branchAccess: true },
+    });
+    expect(after.passwordHash).toBe(admin.passwordHash);
+    expect(after.roles.map((entry) => entry.roleId).sort()).toEqual(admin.roles.map((entry) => entry.roleId).sort());
+    expect(after.employee?.employeeNo).toBe(admin.employee?.employeeNo);
+    expect(after.employee?.firstName).toBe(admin.employee?.firstName);
+    expect(after.branchAccess.map((entry) => entry.branchId).sort()).toEqual(admin.branchAccess.map((entry) => entry.branchId).sort());
+    expect(await prisma.auditLog.count({ where: { action: "user.demo_provisioned", entityId: admin.id } })).toBe(0);
+  });
+
+  it("accepts a user that has no roles and never renames a non-demo employee record", async () => {
+    const branch = await prisma.branch.findFirstOrThrow({ where: { companyId } });
+    const employeeNo = `TEST-${Date.now()}`;
+    const roleless = await prisma.user.create({
+      data: {
+        companyId,
+        email: `roleless.${Date.now()}@northstar.ph`,
+        passwordHash: await hashPassword(randomBytes(18).toString("base64url")),
+        employee: {
+          create: { companyId, branchId: branch.id, employeeNo, firstName: "Real", lastName: "Person" },
+        },
+      },
+    });
+    rolelessIds.push(roleless.id);
+
+    const result = await provisionDemoUser(prisma, {
+      email: roleless.email,
+      password: randomBytes(18).toString("base64url"),
+    });
+    expect(result.created).toBe(false);
+    const roles = await prisma.userRole.findMany({ where: { userId: roleless.id }, include: { role: true } });
+    expect(roles.map((entry) => entry.role.name)).toEqual([DEMO_ROLE]);
+
+    // Guard 2: the existing (non-demo) employee record is left untouched.
+    const employee = await prisma.employee.findUniqueOrThrow({ where: { userId: roleless.id } });
+    expect(employee.employeeNo).toBe(employeeNo);
+    expect(employee.firstName).toBe("Real");
   });
 });
 
