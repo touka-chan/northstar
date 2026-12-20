@@ -31,7 +31,7 @@ export function Sidebar({ drawerOpen, onDrawerClose }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { can, persona, signOut } = useSession();
-  const { branch, setBranch, allowed, canSeeAll } = useScope();
+  const { branch, setBranch, allowed, branches, canSeeAll } = useScope();
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [ctxOpen, setCtxOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -47,13 +47,16 @@ export function Sidebar({ drawerOpen, onDrawerClose }: SidebarProps) {
   })).filter((group) => group.items.length > 0);
   const footerLeaves = NAV_FOOTER.filter(maySee);
 
+  // Codes/names come from GET /branches (via ScopeProvider); the demo
+  // constants are only the no-API fallback inside branchLabel.
+  const visibleBranches = branches.length > 0 ? branches : allowed.map((code) => ({ code, name: branchLabel(code) }));
   const branchOptions =
-    canSeeAll || allowed.length > 1
+    canSeeAll || visibleBranches.length > 1
       ? [
           { code: "all", label: "ALL", sub: canSeeAll ? "Company-wide" : "All my branches" },
-          ...allowed.map((code) => ({ code, label: code, sub: `${branchLabel(code)} branch` })),
+          ...visibleBranches.map((entry) => ({ code: entry.code, label: entry.code, sub: `${entry.name} branch` })),
         ]
-      : [{ code: allowed[0], label: allowed[0], sub: `${branchLabel(allowed[0])} branch` }];
+      : [{ code: visibleBranches[0]?.code ?? allowed[0], label: visibleBranches[0]?.code ?? allowed[0], sub: `${visibleBranches[0]?.name ?? branchLabel(visibleBranches[0]?.code ?? "")} branch` }];
   const currentBranch = branchOptions.find((option) => option.code === branch) ?? branchOptions[0];
 
   useEffect(() => {

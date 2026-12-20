@@ -50,6 +50,8 @@ import {
   SuppliersPage,
 } from "@/components/catalog/simple-master";
 import { EmployeeDetailRoute, EmployeeFormRoute, EmployeesPage } from "@/components/hr/employees";
+import { BranchesPage } from "@/components/org/branches-page";
+import { WarehousesPage } from "@/components/org/warehouses-page";
 
 interface PageProps {
   params: Promise<{ slug: string[] }>;
@@ -91,6 +93,8 @@ function customScreen(
   if (path === "quotations") return <QuotationsPage />;
   if (path === "quotations/new") return <QuotationFormRoute />;
   if (path === "users") return <UsersRolesPage />;
+  if (path === "branches") return <BranchesPage />;
+  if (path === "warehouses") return <WarehousesPage />;
   if (path === "goods-receipts") return <GoodsReceiptsPage />;
   if (path === "goods-receipts/new") {
     const po = typeof query.po === "string" ? query.po : undefined;

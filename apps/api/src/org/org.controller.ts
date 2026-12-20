@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { BranchScopeService } from "../common/common.module";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
@@ -75,7 +75,15 @@ export class OrgController {
   }
 
   @Get("warehouses")
-  async warehouses(@CurrentUser() user: AuthUser, @Query("branch") branchCode?: string) {
+  async warehouses(@CurrentUser() user: AuthUser, @Query("branch") branchCode?: string, @Query("status") status?: string) {
+    // Default stays Active-only for existing consumers; management screens
+    // pass ?status=All (or a specific status) to list inactive warehouses for
+    // reactivation. Branch scoping is unchanged.
+    const wanted = status ?? "Active";
+    if (wanted !== "Active" && wanted !== "Inactive" && wanted !== "All") {
+      throw new BadRequestException("status must be Active, Inactive or All");
+    }
+    const statusWhere = wanted === "All" ? {} : { status: wanted };
     if (branchCode) {
       const branch = await this.prisma.branch.findFirst({
         where: { companyId: user.companyId, code: branchCode },
@@ -83,12 +91,12 @@ export class OrgController {
       if (!branch) throw new NotFoundException("Branch not found");
       this.scope.assertBranch(user, branch.id);
       return this.prisma.warehouse.findMany({
-        where: { branchId: branch.id, status: "Active" },
+        where: { branchId: branch.id, ...statusWhere },
         orderBy: { code: "asc" },
       });
     }
     return this.prisma.warehouse.findMany({
-      where: { branchId: { in: user.branchIds }, status: "Active" },
+      where: { branchId: { in: user.branchIds }, ...statusWhere },
       orderBy: { code: "asc" },
     });
   }

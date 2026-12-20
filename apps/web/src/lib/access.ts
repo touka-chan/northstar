@@ -54,7 +54,9 @@ export type Permission =
   | "audit_log.read"
   | "settings.read"
   | "settings.manage"
-  | "user.manage";
+  | "user.manage"
+  | "branch.manage"
+  | "warehouse.manage";
 
 export interface Persona {
   role: Role;
@@ -137,6 +139,8 @@ const WRITES: Permission[] = [
   "user.manage",
   "settings.manage",
   "approval.decide",
+  "branch.manage",
+  "warehouse.manage",
 ];
 
 const ALL: Permission[] = [...READS, ...WRITES];
@@ -240,8 +244,9 @@ const PATH_PERMISSIONS: Record<string, Permission> = {
   suppliers: "supplier.read",
   customers: "customer.read",
   employees: "employee.read",
-  branches: "settings.read",
-  warehouses: "settings.read",
+  // branches/warehouses intentionally absent: any signed-in role may view
+  // them read-only; manage actions are gated by branch.manage /
+  // warehouse.manage inside the screens (the API enforces the same split).
   inventory: "inventory.read",
   "stock-counts": "stock_count.read",
   transfers: "transfer.read",

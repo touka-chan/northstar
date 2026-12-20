@@ -381,6 +381,20 @@ describe("Branch and warehouse management (e2e)", () => {
     createdWarehouses.push(warehouseId);
     expect((await call("PATCH", `/warehouses/${warehouseId}`, { status: "Inactive" }, admin)).json.status).toBe("Inactive");
 
+    // Listing defaults to Active only; management screens can ask for every
+    // status (or just the inactive ones) to reactivate warehouses.
+    const listedIds = async (path: string) =>
+      ((await call("GET", path, undefined, admin)).json as unknown as { id: string }[]).map((entry) => entry.id);
+    expect(await listedIds("/warehouses")).not.toContain(warehouseId);
+    expect(await listedIds("/warehouses?status=Inactive")).toContain(warehouseId);
+    expect(await listedIds("/warehouses?status=All")).toContain(warehouseId);
+    expect(await listedIds("/warehouses?branch=MNL&status=All")).toContain(warehouseId);
+    expect((await call("GET", "/warehouses?status=Nope", undefined, admin)).status).toBe(400);
+    const inactiveRow = ((await call("GET", "/warehouses?status=Inactive", undefined, admin)).json as unknown as { id: string; status: string }[]).find(
+      (entry) => entry.id === warehouseId
+    );
+    expect(inactiveRow?.status).toBe("Inactive");
+
     expect((await call("POST", "/purchase-orders", { supplierId, warehouseId, lines: [{ productId, quantity: 1, unitCost: 10 }] }, admin)).status).toBe(400);
     expect((await call("POST", "/sales-orders", { customerId, warehouseId, lines: [{ productId, quantity: 1, unitPrice: 100 }] }, admin)).status).toBe(400);
     expect(

@@ -1,6 +1,8 @@
+"use client";
+
 import Link from "next/link";
-import { branchLabel } from "@/lib/scope";
 import { IconArrowLeft, IconBuilding } from "@/components/ui/icons";
+import { useScope } from "@/components/scope-provider";
 
 /**
  * Shown when a record belongs to a branch outside the signed-in user's scope.
@@ -18,6 +20,7 @@ export function OutsideScope({
   backHref: string;
   backLabel: string;
 }) {
+  const { branchName } = useScope();
   return (
     <main id="main" className="flex min-h-[60dvh] items-center justify-center py-16">
       <div className="card w-full max-w-md p-8 text-center">
@@ -28,7 +31,7 @@ export function OutsideScope({
         <h1 className="mt-1 text-[20px] font-extrabold tracking-tight">Branch access restricted</h1>
         <p className="mt-2 text-[13px] font-medium leading-relaxed text-ink-3">
           <b className="text-ink-2">{record}</b> belongs to the{" "}
-          <b className="text-ink-2">{branch ? branchLabel(branch) : "another"}</b> branch, which is outside
+          <b className="text-ink-2">{branch ? branchName(branch) : "another"}</b> branch, which is outside
           your assigned branch scope.
         </p>
         <p className="mt-2 text-[11.5px] font-medium text-ink-4">
