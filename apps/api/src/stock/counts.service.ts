@@ -5,6 +5,7 @@ import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
 import { withNumberRetry } from "../common/document-number";
 import { nextDocumentNumber } from "../common/document-sequence";
+import { assertActive } from "../common/active";
 import type { AuthUser } from "../common/auth-user";
 import { CreateCountDto, PostingKeyDto, SaveCountLinesDto } from "./dto/stock.dto";
 
@@ -73,9 +74,12 @@ export class CountsService {
   async create(dto: CreateCountDto, actor: AuthUser) {
     const warehouse = await this.prisma.warehouse.findFirst({
       where: { id: dto.warehouseId, branch: { companyId: actor.companyId } },
+      include: { branch: true },
     });
     if (!warehouse) throw new BadRequestException("Warehouse not found");
     this.scope.assertBranch(actor, warehouse.branchId);
+    assertActive(warehouse, "Warehouse");
+    assertActive(warehouse.branch, "Branch");
 
     const balances = await this.prisma.inventoryBalance.findMany({
       where: { companyId: actor.companyId, warehouseId: warehouse.id, onHand: { gt: 0 } },

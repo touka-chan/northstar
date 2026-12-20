@@ -125,6 +125,12 @@ describe("Backup and restore (e2e)", () => {
     await migrateAndSeed(SRC, true);
     await migrateAndSeed(DST, false);
     await migrateAndSeed(ATOMIC, false);
+    // The data migration inserts permission rows even on an unseeded database.
+    for (const database of [DST, ATOMIC]) {
+      const client = await connect(database);
+      await client.query(`DELETE FROM "Permission"`);
+      await client.end();
+    }
 
     source = await connect(SRC);
     target = await connect(DST);
