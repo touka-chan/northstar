@@ -145,7 +145,33 @@ after taking a backup. The dry-run output lists counts by type and any
 problems it saw (for example missing actors for the required permissions).
 Dispatches, receipts, invoices and movements carry today's date (that is how
 the real flows stamp them); expected and paid dates are backdated across the
-last 90 days. To undo, restore the pre-run backup.
+last 90 days.
+
+**Duration over a remote connection.** Every round trip to a hosted database
+(hundreds of milliseconds) adds up: expect roughly 15-40 minutes for the full
+run against a remote database, versus a few minutes locally. Progress lines
+(`[12.3s] Purchase orders 10/32 · ~40s left`) show it is still working. The
+script's client uses high interactive-transaction limits (`TX_OPTIONS` in the
+script: 60 s maxWait, 300 s timeout) so latency does not trip Prisma's 5 s
+default; the production API's own timeouts are not changed.
+
+**Resuming after a failure.** Every step is safe to retry: masters use fixed
+`DEMO-` codes, documents are found by their "Demo data #N" note or
+idempotency key, and each flow continues from the status it is already in. If
+a run stops (timeout, network drop, Ctrl+C), run the same command again with
+`--allow-rerun`; it only adds what is missing, never duplicates, and never
+touches non-demo rows:
+
+```powershell
+npm run demo:data -- --confirm --apply --allow-rerun
+```
+
+The failure message prints the exact command to resume. A run that never
+started writing can simply be retried without the flag.
+
+**Undo.** There is no delete mode by design: restore the backup you took
+before applying (`apps/api/scripts/restore-db.ts`, see
+[docs/BACKUP-RESTORE.md](BACKUP-RESTORE.md)).
 
 ```powershell
 cd apps/api
