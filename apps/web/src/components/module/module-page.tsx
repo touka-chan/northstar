@@ -109,7 +109,7 @@ export function ModulePage({ module }: { module: ModuleDef }) {
       </section>
 
       <p className="text-center text-[11px] font-medium text-ink-4">
-        Northstar ERP · synthetic demo data · Asia/Manila (UTC+8)
+        Northstar ERP · Sample company data · Asia/Manila (UTC+8)
       </p>
     </main>
   );

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Reset password — Northstar ERP" };
 
 export default function ForgotPasswordPage() {
   return (
-    <AuthShell footer="Northstar ERP · demo build · all data is synthetic">
+    <AuthShell footer="Northstar ERP · Sample company data">
       <ForgotPasswordForm />
     </AuthShell>
   );

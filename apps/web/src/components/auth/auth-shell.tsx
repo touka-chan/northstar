@@ -68,7 +68,7 @@ export function AuthShell({ children, footer }: { children: ReactNode; footer?: 
         </div>
 
         <p className="relative text-[11px] font-medium text-ink-3">
-          PHP · Asia/Manila · 3 branches · 3 warehouses
+          Northstar Trading Corporation · PHP · Asia/Manila
         </p>
       </aside>
 

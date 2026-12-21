@@ -6,6 +6,7 @@ import { PendingApprovals } from "@/components/dashboard/pending-approvals";
 import { DateRangeChip } from "@/components/dashboard/date-range-chip";
 import { Greeting } from "@/components/dashboard/greeting";
 import { NewPurchaseOrderLink } from "@/components/dashboard/new-purchase-order-link";
+import { WelcomePanel } from "@/components/dashboard/welcome-panel";
 import { kpis } from "@/lib/data";
 
 export default function OverviewPage() {
@@ -22,6 +23,8 @@ export default function OverviewPage() {
         </div>
       </div>
 
+      <WelcomePanel />
+
       <section aria-label="Key figures" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {kpis.map((kpi) => (
           <KpiCard key={kpi.id} kpi={kpi} />
@@ -33,13 +36,13 @@ export default function OverviewPage() {
         <TopProducts />
       </section>
 
-      <section className="grid gap-4 2xl:grid-cols-3">
-        <RecentPOs className="2xl:col-span-2" />
-        <PendingApprovals />
+      <section className="grid min-w-0 gap-4 2xl:grid-cols-3">
+        <RecentPOs className="min-w-0 2xl:col-span-2" />
+        <PendingApprovals className="min-w-0" />
       </section>
 
       <p className="mt-2 text-center text-[11px] font-medium text-ink-4">
-        Northstar ERP · all figures are synthetic sample data · Asia/Manila (UTC+8)
+        Northstar ERP · Sample company data · Asia/Manila (UTC+8)
       </p>
     </main>
   );

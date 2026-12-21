@@ -11,6 +11,8 @@ import { useToast } from "@/components/ui/toast";
 import { IconEye, IconEyeOff, IconLock, IconMail } from "@/components/ui/icons";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Statuses the API returns when the credentials are wrong or the account is locked. */
+const AUTH_FAILURE_STATUSES = [401, 403, 423];
 
 export function LoginForm() {
   const router = useRouter();
@@ -22,6 +24,8 @@ export function LoginForm() {
   const [remember, setRemember] = useState(true);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [submitting, setSubmitting] = useState(false);
+  const [authFailed, setAuthFailed] = useState(false);
+  const [serverError, setServerError] = useState<{ message: string; canDemo: boolean } | null>(null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -32,6 +36,8 @@ export function LoginForm() {
     if (Object.keys(next).length > 0) return;
 
     setSubmitting(true);
+    setAuthFailed(false);
+    setServerError(null);
     const result = await signIn(email, password);
     setSubmitting(false);
 
@@ -41,19 +47,23 @@ export function LoginForm() {
       return;
     }
 
-    if (result.offline) {
-      // No API running: enter the demo console with the local role model.
-      const account = accountForEmail(email) ?? PERSONAS["Purchasing Officer"];
-      setRole(account.role);
-      toast({
-        title: `Signed in as ${account.name}`,
-        description: "API not reachable · demo console",
-      });
-      router.push("/");
+    // Only a real rejection of the credentials (or a locked account) explains
+    // the lockout; a sleeping or unreachable server does not.
+    if (result.status !== undefined && AUTH_FAILURE_STATUSES.includes(result.status)) {
+      setAuthFailed(true);
       return;
     }
+    setServerError({
+      message: result.error ?? "The server may be waking up. Try again in a minute.",
+      canDemo: Boolean(result.offline),
+    });
+  }
 
-    setErrors({ password: result.error ?? "Invalid email or password." });
+  function enterDemoConsole() {
+    const account = accountForEmail(email) ?? PERSONAS["Purchasing Officer"];
+    setRole(account.role);
+    toast({ title: `Signed in as ${account.name}`, description: "API not reachable · demo console" });
+    router.push("/");
   }
 
   return (
@@ -122,20 +132,41 @@ export function LoginForm() {
           </Link>
         </div>
 
+        {authFailed ? (
+          <p role="alert" className="rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-[11.5px] font-semibold text-warning">
+            Wrong email or password. After 5 failed attempts the account is locked for 15 minutes.
+          </p>
+        ) : null}
+
+        {serverError ? (
+          <div role="alert" className="rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-[11.5px] font-semibold text-warning">
+            <p>{serverError.message}</p>
+            {serverError.canDemo ? (
+              <button type="button" onClick={enterDemoConsole} className="mt-1.5 font-bold underline">
+                Continue in the demo console
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
         <Button type="submit" className="mt-1 w-full" disabled={submitting}>
           {submitting ? "Signing in…" : "Sign in"}
         </Button>
+        {submitting ? (
+          <p className="text-center text-[11.5px] font-medium text-ink-3" aria-live="polite">
+            The server may take up to a minute to wake up on the first request.
+          </p>
+        ) : null}
       </form>
 
       <p className="mt-5 rounded-xl border border-line bg-app/60 p-3 text-[11.5px] font-medium leading-relaxed text-ink-3">
         {apiStatus === "offline" ? (
           <>
-            <b className="font-extrabold text-ink-2">Demo console:</b> no API is running, so you are
-            browsing local demo data. Sign in with any valid email and a password of 6+ characters to
-            explore.
+            <b className="font-extrabold text-ink-2">API unreachable:</b> retry in a moment, or continue
+            in the demo console with local sample data.
           </>
         ) : (
-          <>Portfolio demo with synthetic data. Use the demo account provided in the project README.</>
+          <>Multi-branch inventory, purchasing and sales. Sign in with the demo account provided in the project README.</>
         )}
       </p>
 

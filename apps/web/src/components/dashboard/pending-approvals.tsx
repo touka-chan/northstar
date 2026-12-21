@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { approvalsSeed } from "@/lib/data";
 import { AVATAR_TONE } from "@/components/ui/status-pill";
 import { IconChevronRight } from "@/components/ui/icons";
+import { useSession } from "@/components/session-provider";
 
 type UiState = "pending" | "approved";
 
@@ -15,6 +16,9 @@ type UiState = "pending" | "approved";
  * to screen readers.
  */
 export function PendingApprovals({ className }: { className?: string }) {
+  const { can } = useSession();
+  const mayDecide = can("approval.decide");
+  const mayOpen = can("approval.read");
   const [items, setItems] = useState(approvalsSeed.map((a) => ({ ...a, ui: "pending" as UiState })));
   const [openId, setOpenId] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");
@@ -33,6 +37,9 @@ export function PendingApprovals({ className }: { className?: string }) {
           Pending Approvals{" "}
           <span className="ml-1 inline-grid h-5 min-w-5 place-items-center rounded-md bg-line-soft px-1.5 align-middle text-[11px] font-bold text-ink-2">
             {pendingCount}
+          </span>
+          <span className="ml-1.5 rounded-full bg-app px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wide text-ink-4">
+            Sample data
           </span>
         </h2>
       </div>
@@ -56,24 +63,26 @@ export function PendingApprovals({ className }: { className?: string }) {
                   <p className="text-[12.5px] font-extrabold leading-snug">{item.doc}</p>
                   <p className="mt-0.5 truncate text-[11.5px] font-medium leading-snug text-ink-3">{item.desc}</p>
                   {item.ui === "pending" ? (
-                    <div className="mt-2 flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => approve(item.id, item.doc)}
-                        title="Demo only — no data is persisted yet"
-                        className="inline-flex h-7 items-center rounded-lg bg-primary px-2.5 text-xs font-bold text-on-primary transition-colors hover:bg-primary-strong"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setOpenId(expanded ? null : item.id)}
-                        aria-expanded={expanded}
-                        className="inline-flex h-7 items-center rounded-lg border border-line bg-card px-2.5 text-xs font-bold text-ink-2 transition-colors hover:bg-line-soft"
-                      >
-                        Review
-                      </button>
-                    </div>
+                    mayDecide ? (
+                      <div className="mt-2 flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => approve(item.id, item.doc)}
+                          title="Demo only — no data is persisted yet"
+                          className="inline-flex h-7 items-center rounded-lg bg-primary px-2.5 text-xs font-bold text-on-primary transition-colors hover:bg-primary-strong"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setOpenId(expanded ? null : item.id)}
+                          aria-expanded={expanded}
+                          className="inline-flex h-7 items-center rounded-lg border border-line bg-card px-2.5 text-xs font-bold text-ink-2 transition-colors hover:bg-line-soft"
+                        >
+                          Review
+                        </button>
+                      </div>
+                    ) : null
                   ) : (
                     <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-bold text-success">
                       <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
@@ -98,13 +107,15 @@ export function PendingApprovals({ className }: { className?: string }) {
         })}
       </ul>
 
-      <Link
-        href="/approvals"
-        className="mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-bold text-primary hover:underline"
-      >
-        View all approvals
-        <IconChevronRight className="size-3" />
-      </Link>
+      {mayOpen ? (
+        <Link
+          href="/approvals"
+          className="mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-bold text-primary hover:underline"
+        >
+          View all approvals
+          <IconChevronRight className="size-3" />
+        </Link>
+      ) : null}
       <div aria-live="polite" className="sr-only">
         {announce}
       </div>

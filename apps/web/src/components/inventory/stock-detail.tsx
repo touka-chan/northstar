@@ -137,7 +137,7 @@ function DemoStockDetail({ id }: { id: string }) {
       </section>
 
       <p className="text-center text-[11px] font-medium text-ink-4">
-        The ledger reconciles to the recorded on-hand balance · synthetic demo data
+        The ledger reconciles to the recorded on-hand balance · Sample company data
       </p>
     </main>
   );
