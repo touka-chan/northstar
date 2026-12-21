@@ -135,7 +135,7 @@ export function LoginForm() {
             explore.
           </>
         ) : (
-          <>Portfolio demo with synthetic data. Use the demo account provided in the project README.</>
+          <>Multi-branch inventory, purchasing and sales. Sign in with the demo account provided in the project README.</>
         )}
       </p>
 

@@ -11,7 +11,19 @@ import { useSession } from "./session-provider";
  * real boundary; this only previews what a role would see.
  */
 export function AccessGate({ permission, children }: { permission: Permission | null; children: ReactNode }) {
-  const { can, persona } = useSession();
+  const { can, persona, apiUser, apiStatus } = useSession();
+
+  // The profile (and with it the real permissions) is still loading on a hard
+  // reload: never show the denied state before it resolves.
+  if (!apiUser && apiStatus === "checking") {
+    return (
+      <main id="main" className="flex flex-col gap-4" aria-busy="true">
+        <span className="sr-only">Loading your session…</span>
+        <div className="h-8 w-64 max-w-full animate-pulse rounded-lg bg-line-soft" />
+        <div className="h-72 w-full animate-pulse rounded-card bg-line-soft" />
+      </main>
+    );
+  }
 
   if (permission && !can(permission)) {
     return (

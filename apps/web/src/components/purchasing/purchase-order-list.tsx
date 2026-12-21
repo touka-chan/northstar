@@ -300,7 +300,7 @@ function DemoPurchaseOrderList() {
       </section>
 
       <p className="text-center text-[11px] font-medium text-ink-4">
-        Northstar ERP · synthetic demo data · amounts in PHP · Asia/Manila (UTC+8)
+        Northstar ERP · Sample company data · amounts in PHP · Asia/Manila (UTC+8)
       </p>
     </main>
   );

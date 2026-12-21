@@ -46,26 +46,35 @@ export class ApiError extends Error {
   }
 }
 
+/** The free API host sleeps: say so instead of a raw status code. */
+const FRIENDLY_UNAVAILABLE = "The server may be waking up. Try again in a minute.";
+
 export async function apiFetch<T>(
   path: string,
   options: { method?: string; body?: unknown; token?: string } = {}
 ): Promise<T> {
-  const response = await fetch(API_URL + path, {
-    method: options.method ?? "GET",
-    headers: {
-      ...(options.body ? { "content-type": "application/json" } : {}),
-      ...(options.token && options.token !== COOKIE_TOKEN ? { authorization: `Bearer ${options.token}` } : {}),
-    },
-    body: options.body ? JSON.stringify(options.body) : undefined,
-    cache: "no-store",
-  });
+  let response: Response;
+  try {
+    response = await fetch(API_URL + path, {
+      method: options.method ?? "GET",
+      headers: {
+        ...(options.body ? { "content-type": "application/json" } : {}),
+        ...(options.token && options.token !== COOKIE_TOKEN ? { authorization: `Bearer ${options.token}` } : {}),
+      },
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      cache: "no-store",
+    });
+  } catch {
+    // Network failure (API unreachable / offline).
+    throw new ApiError(0, `Cannot reach the server. ${FRIENDLY_UNAVAILABLE}`);
+  }
 
   if (!response.ok) {
-    let message = `Request failed (${response.status})`;
+    let message = response.status === 502 || response.status === 504 ? FRIENDLY_UNAVAILABLE : `Request failed (${response.status})`;
     try {
       const payload = (await response.json()) as { message?: string | string[] };
       if (Array.isArray(payload.message)) message = payload.message.join(", ");
-      else if (payload.message) message = payload.message;
+      else if (payload.message && response.status !== 502 && response.status !== 504) message = payload.message;
     } catch {
       /* non-JSON error body */
     }

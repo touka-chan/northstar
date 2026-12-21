@@ -45,7 +45,7 @@ test.describe("Demo UI is read-only (bearer mode)", () => {
     for (const leaked of ["Northstar123", "paolo.lim", "ben.tan"]) {
       expect(body).not.toContain(leaked);
     }
-    await expect(page.getByText("Portfolio demo with synthetic data")).toBeVisible();
+    await expect(page.getByText("Multi-branch inventory, purchasing and sales")).toBeVisible();
   });
 
   test("demo viewer: role label, read-only lists and no write actions", async ({ page }) => {
@@ -153,6 +153,42 @@ test.describe("Demo UI is read-only (bearer mode)", () => {
     // Employees read is not granted to the demo role either.
     await page.goto("/employees");
     await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+  });
+
+  test("welcome panel shows once, links all render, and dismissal is remembered", async ({ page }) => {
+    await loginAs(page, ADMIN);
+    const welcome = page.getByRole("region", { name: "Welcome" });
+    await expect(welcome).toBeVisible();
+    const hrefs = await welcome.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
+    expect(hrefs.length).toBeGreaterThanOrEqual(4);
+    for (const href of hrefs) {
+      await page.goto(href);
+      await expect(page.getByRole("heading", { name: /Access denied/ })).toHaveCount(0);
+      await expect(page.getByText(/page could not be found|404/i)).toHaveCount(0);
+    }
+    await page.goto("/");
+    await page.getByRole("button", { name: "Dismiss welcome panel" }).click();
+    await expect(welcome).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Welcome" })).toHaveCount(0);
+  });
+
+  test("demo viewer: the approvals widget offers no actions", async ({ page }) => {
+    await loginAs(page, { email: demoViewerEmail(), password: ADMIN.password });
+    await page.goto("/");
+    await expect(page.getByText("Sample data", { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /View all approvals/ })).toHaveCount(0);
+  });
+
+  test("a 502 shows a friendly waking-up message with a retry button", async ({ page }) => {
+    await page.route("**/api/inventory/balances**", (route) =>
+      route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ message: "Bad Gateway" }) })
+    );
+    await loginAs(page, ADMIN);
+    await page.goto("/inventory");
+    await expect(page.getByText(/server may be waking up/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
   test("regression: an admin still sees and can open the write actions", async ({ page }) => {

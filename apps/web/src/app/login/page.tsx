@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Sign in — Northstar ERP" };
 
 export default function LoginPage() {
   return (
-    <AuthShell footer="Northstar ERP · demo build · all data is synthetic">
+    <AuthShell footer="Northstar ERP · Sample company data">
       <LoginForm />
     </AuthShell>
   );
