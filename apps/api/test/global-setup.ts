@@ -31,6 +31,7 @@ module.exports = async function globalSetup() {
     JWT_EXPIRES_IN: "1h",
     PORT: String(API_PORT),
     LOGIN_THROTTLE_LIMIT: "200",
+    THROTTLE_LIMIT: "2000",
     AUDIT_FAIL_SENTINEL,
   };
   execSync("npx prisma generate", { env, stdio: "inherit", cwd: root });

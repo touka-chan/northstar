@@ -191,6 +191,45 @@ test.describe("Demo UI is read-only (bearer mode)", () => {
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
+  test("no horizontal scrolling at 390 px on the main screens", async ({ page }) => {
+    await loginAs(page, ADMIN);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const routes = ["/", "/inventory", "/purchase-orders", "/sales-orders", "/invoices", "/payments", "/products", "/branches"];
+    const overflowing: { route: string; px: number }[] = [];
+    for (const route of routes) {
+      await page.goto(route);
+      await page.waitForTimeout(1200);
+      const px = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (px > 1) overflowing.push({ route, px });
+    }
+    await page.goto("/login");
+    await page.waitForTimeout(600);
+    const loginPx = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (loginPx > 1) overflowing.push({ route: "/login", px: loginPx });
+    expect(overflowing).toEqual([]);
+  });
+
+  test("a permitted gated route never shows Access denied while reloading", async ({ page }) => {
+    const users = [
+      { label: "admin", user: ADMIN },
+      { label: "demo viewer", user: { email: demoViewerEmail(), password: ADMIN.password } },
+    ];
+    for (const { label, user } of users) {
+      await loginAs(page, user);
+      await page.addInitScript(() => {
+        (window as unknown as { __denied?: boolean }).__denied = false;
+        new MutationObserver(() => {
+          if (document.body?.innerText?.includes("Access denied")) (window as unknown as { __denied?: boolean }).__denied = true;
+        }).observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+      });
+      await page.goto("/transfers");
+      await page.waitForTimeout(2500);
+      const denied = await page.evaluate(() => (window as unknown as { __denied?: boolean }).__denied);
+      expect({ user: label, denied }).toEqual({ user: label, denied: false });
+      await expect(page.getByRole("heading", { name: "Transfers" })).toBeVisible();
+    }
+  });
+
   test("regression: an admin still sees and can open the write actions", async ({ page }) => {
     await loginAs(page, ADMIN);
 

@@ -22,6 +22,7 @@ export function LoginForm() {
   const [remember, setRemember] = useState(true);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [submitting, setSubmitting] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -32,6 +33,7 @@ export function LoginForm() {
     if (Object.keys(next).length > 0) return;
 
     setSubmitting(true);
+    setFailed(false);
     const result = await signIn(email, password);
     setSubmitting(false);
 
@@ -41,6 +43,7 @@ export function LoginForm() {
       return;
     }
 
+    setFailed(true);
     if (result.offline) {
       // No API running: enter the demo console with the local role model.
       const account = accountForEmail(email) ?? PERSONAS["Purchasing Officer"];
@@ -122,9 +125,20 @@ export function LoginForm() {
           </Link>
         </div>
 
+        {failed ? (
+          <p role="alert" className="rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-[11.5px] font-semibold text-warning">
+            Wrong email or password. After 5 failed attempts the account is locked for 15 minutes.
+          </p>
+        ) : null}
+
         <Button type="submit" className="mt-1 w-full" disabled={submitting}>
           {submitting ? "Signing in…" : "Sign in"}
         </Button>
+        {submitting ? (
+          <p className="text-center text-[11.5px] font-medium text-ink-3" aria-live="polite">
+            The server may take up to a minute to wake up on the first request.
+          </p>
+        ) : null}
       </form>
 
       <p className="mt-5 rounded-xl border border-line bg-app/60 p-3 text-[11.5px] font-medium leading-relaxed text-ink-3">

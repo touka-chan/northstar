@@ -28,7 +28,9 @@ import { ClientIpThrottlerGuard } from "./common/guards/client-ip-throttler.guar
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    // 120/min per client and route by default; the e2e harnesses raise it
+    // through THROTTLE_LIMIT (tests share one API process), production keeps 120.
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: Number(process.env.THROTTLE_LIMIT ?? 120) }]),
     JwtModule.registerAsync({
       global: true,
       imports: [ConfigModule],

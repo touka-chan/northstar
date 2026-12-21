@@ -36,9 +36,9 @@ export default function OverviewPage() {
         <TopProducts />
       </section>
 
-      <section className="grid gap-4 2xl:grid-cols-3">
-        <RecentPOs className="2xl:col-span-2" />
-        <PendingApprovals />
+      <section className="grid min-w-0 gap-4 2xl:grid-cols-3">
+        <RecentPOs className="min-w-0 2xl:col-span-2" />
+        <PendingApprovals className="min-w-0" />
       </section>
 
       <p className="mt-2 text-center text-[11px] font-medium text-ink-4">

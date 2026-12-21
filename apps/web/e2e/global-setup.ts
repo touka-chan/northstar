@@ -77,6 +77,9 @@ export default async function globalSetup(): Promise<void> {
     JWT_SECRET: "e2e-test-secret",
     JWT_EXPIRES_IN: "1h",
     LOGIN_THROTTLE_LIMIT: "200",
+    // The UI suite shares one API process and reloads many pages, so the
+    // per-route default (120/min) would throttle it. Production keeps 120.
+    THROTTLE_LIMIT: "2000",
   };
   execSync("npx prisma generate", { env: apiEnv, stdio: "inherit", cwd: API_ROOT });
   execSync("npx prisma migrate deploy", { env: apiEnv, stdio: "inherit", cwd: API_ROOT });
