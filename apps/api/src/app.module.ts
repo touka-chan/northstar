@@ -24,13 +24,14 @@ import { HealthController } from "./health/health.controller";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
 import { ClientIpThrottlerGuard } from "./common/guards/client-ip-throttler.guard";
+import { throttleLimit } from "./common/throttle";
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     // 120/min per client and route by default; the e2e harnesses raise it
     // through THROTTLE_LIMIT (tests share one API process), production keeps 120.
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: Number(process.env.THROTTLE_LIMIT ?? 120) }]),
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: throttleLimit(process.env.THROTTLE_LIMIT) }]),
     JwtModule.registerAsync({
       global: true,
       imports: [ConfigModule],

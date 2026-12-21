@@ -48,6 +48,48 @@ test.describe("Demo UI is read-only (bearer mode)", () => {
     await expect(page.getByText("Multi-branch inventory, purchasing and sales")).toBeVisible();
   });
 
+  test("login errors distinguish rejected credentials from an unavailable server", async ({ page }) => {
+    const loginRoute = "**/api/auth/login";
+    const wrongPassword = page.getByText("Wrong email or password");
+    const wakingUp = page.getByText(/server may be waking up/i);
+    const submit = async () => {
+      await page.fill("#login-email", ADMIN.email);
+      await page.fill("#login-password", ADMIN.password);
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    };
+
+    await page.goto("/login");
+
+    // (a) 401: the wrong-password/lockout banner, and nothing about the server.
+    await page.route(loginRoute, (route) =>
+      route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ message: "Invalid email or password" }) })
+    );
+    await submit();
+    await expect(wrongPassword).toBeVisible();
+    await expect(wakingUp).toHaveCount(0);
+
+    // (b) 502: only the friendly waking-up message.
+    await page.unroute(loginRoute);
+    await page.route(loginRoute, (route) =>
+      route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ message: "Bad Gateway" }) })
+    );
+    await submit();
+    await expect(wakingUp).toBeVisible();
+    await expect(wrongPassword).toHaveCount(0);
+
+    // (c) network abort: only the friendly message.
+    await page.unroute(loginRoute);
+    await page.route(loginRoute, (route) => route.abort("connectionrefused"));
+    await submit();
+    await expect(wakingUp).toBeVisible();
+    await expect(wrongPassword).toHaveCount(0);
+
+    // The button stays usable: a retry against the real API signs in.
+    await page.unroute(loginRoute);
+    await submit();
+    await page.getByRole("button", { name: "Account menu" }).waitFor({ timeout: 30_000 });
+  });
+
   test("demo viewer: role label, read-only lists and no write actions", async ({ page }) => {
     await loginAs(page, { email: demoViewerEmail(), password: ADMIN.password });
 

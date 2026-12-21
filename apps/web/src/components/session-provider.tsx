@@ -18,6 +18,8 @@ export interface SignInResult {
   ok: boolean;
   /** True when the API could not be reached (network failure). */
   offline?: boolean;
+  /** HTTP status of the failure; 0 means the server was unreachable. */
+  status?: number;
   error?: string;
 }
 
@@ -158,8 +160,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     } catch (error) {
       if (error instanceof ApiError) {
-        setApiStatus("online");
-        return { ok: false, error: error.message };
+        // Only a genuine answer from the API means it is online: a network
+        // failure (0) or a sleeping/unavailable gateway (502/504) does not.
+        const unreachable = error.status === 0 || error.status === 502 || error.status === 504;
+        setApiStatus(unreachable ? "offline" : "online");
+        return { ok: false, error: error.message, status: error.status, offline: error.status === 0 };
       }
       setApiStatus("offline");
       return { ok: false, offline: true };
