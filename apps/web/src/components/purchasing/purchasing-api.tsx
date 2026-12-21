@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/api";
 import { purchasingApi, type ApiPurchaseOrder, type ReceiptLineInput } from "@/lib/purchasing-api";
 import { useSession } from "@/components/session-provider";
 import { RecordMissing } from "@/components/module/record-missing";
+import { NoPermission } from "@/components/module/no-permission";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, Input, Select } from "@/components/ui/field";
@@ -415,6 +416,7 @@ const receivable = (order: ApiPurchaseOrder) =>
 
 export function ApiReceivingForm({ initialPo }: { initialPo?: string }) {
   const data = usePurchaseOrders();
+  const { can } = useSession();
   const { toast } = useToast();
   const idempotencyKey = useRef<string>(globalThis.crypto?.randomUUID?.() ?? `rcv-${Date.now()}`);
   const sources = data.orders.filter(receivable);
@@ -425,6 +427,9 @@ export function ApiReceivingForm({ initialPo }: { initialPo?: string }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
 
+  if (!can("goods_receipt.post")) {
+    return <NoPermission permission="goods_receipt.post" backHref="/goods-receipts" backLabel="Goods Receipts" />;
+  }
   if (data.loading && data.orders.length === 0) return <SkeletonTable />;
   if (data.error) {
     return (

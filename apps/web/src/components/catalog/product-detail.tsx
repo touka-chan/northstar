@@ -5,6 +5,7 @@ import { MODULE_BY_PATH } from "@/lib/modules";
 import { RecordDetail } from "@/components/module/record-detail";
 import { RecordMissing } from "@/components/module/record-missing";
 import { Button } from "@/components/ui/button";
+import { useSession } from "@/components/session-provider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
@@ -26,6 +27,7 @@ export function ProductDetailRoute({ id }: { id: string }) {
 }
 
 function ApiProductDetail({ id, catalog }: { id: string; catalog: Catalog }) {
+  const { can } = useSession();
   const { toast } = useToast();
   const product = catalog.products.find((entry) => entry.id === id);
 
@@ -81,16 +83,18 @@ function ApiProductDetail({ id, catalog }: { id: string; catalog: Catalog }) {
             {product.sku} · {product.category?.name ?? "Uncategorized"}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {product.status === "Active" ? (
-            <Button variant="secondary" className="text-danger" onClick={archive}>
-              Archive
-            </Button>
-          ) : null}
-          <Link href={`/products/${product.id}/edit`} className="btn-primary">
-            Edit product
-          </Link>
-        </div>
+        {can("product.create") ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {product.status === "Active" ? (
+              <Button variant="secondary" className="text-danger" onClick={archive}>
+                Archive
+              </Button>
+            ) : null}
+            <Link href={`/products/${product.id}/edit`} className="btn-primary">
+              Edit product
+            </Link>
+          </div>
+        ) : null}
       </header>
 
       <div className="grid gap-4 xl:grid-cols-3">

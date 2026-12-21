@@ -1,0 +1,178 @@
+/**
+ * The public demo (bearer mode): the Demo Viewer role sees no write actions
+ * and no editable write forms anywhere, the role label and page titles are
+ * right, and a company admin still gets the write actions (regression).
+ *
+ * The Demo Viewer account is created by e2e/global-setup.ts at runtime; its
+ * email is read from the gitignored temp file (no user or password in the repo).
+ */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { ADMIN, loginAs } from "./helpers";
+
+const API = `http://localhost:${process.env.UI_API_PORT ?? "3101"}/api`;
+
+function demoViewerEmail(): string {
+  return (JSON.parse(readFileSync(path.join(__dirname, "..", ".tmp-uitest", "demo-viewer.json"), "utf8")) as { email: string }).email;
+}
+
+/** Logs in through the API (no UI) and returns a bearer token for fixture ids. */
+async function apiToken(request: APIRequestContext): Promise<string> {
+  const response = await request.post(`${API}/auth/login`, { data: ADMIN });
+  expect(response.status()).toBe(201);
+  return ((await response.json()) as { accessToken: string }).accessToken;
+}
+
+async function firstId(request: APIRequestContext, token: string, resource: string): Promise<string> {
+  const response = await request.get(`${API}/${resource}`, { headers: { authorization: `Bearer ${token}` } });
+  expect(response.status()).toBe(200);
+  const body = (await response.json()) as { id?: string }[] | { items: { id: string }[] };
+  return Array.isArray(body) ? body[0].id : body.items[0].id;
+}
+
+async function expectNoWriteForm(page: Page, permission: string): Promise<void> {
+  await expect(page.getByRole("heading", { name: "You do not have permission" })).toBeVisible();
+  await expect(page.getByText(permission, { exact: false }).first()).toBeVisible();
+  await expect(page.locator("form")).toHaveCount(0);
+  await expect(page.locator("input, select, textarea")).toHaveCount(0);
+}
+
+test.describe("Demo UI is read-only (bearer mode)", () => {
+  test("login page of an API-connected build shows no account emails or passwords", async ({ page }) => {
+    await page.goto("/login");
+    const body = await page.locator("body").innerText();
+    for (const leaked of ["Northstar123", "paolo.lim", "ben.tan"]) {
+      expect(body).not.toContain(leaked);
+    }
+    await expect(page.getByText("Portfolio demo with synthetic data")).toBeVisible();
+  });
+
+  test("demo viewer: role label, read-only lists and no write actions", async ({ page }) => {
+    await loginAs(page, { email: demoViewerEmail(), password: ADMIN.password });
+
+    // The user card shows the real API role, not a demo persona fallback.
+    const sidebar = page.getByRole("complementary", { name: "Main navigation" });
+    await expect(sidebar.getByText("Demo Viewer", { exact: true }).first()).toBeVisible();
+    await expect(sidebar.getByText("Purchasing Officer")).toHaveCount(0);
+
+    // Organization: lists visible, no manage actions.
+    for (const route of ["/branches", "/warehouses"]) {
+      await page.goto(route);
+      await expect(page.getByText("Live API", { exact: true })).toBeVisible();
+      for (const name of ["New branch", "New warehouse", "Edit", "Deactivate", "Reactivate"]) {
+        await expect(page.getByRole("button", { name })).toHaveCount(0);
+      }
+    }
+
+    // Business list pages: no write entry points.
+    const lists: [string, string[]][] = [
+      ["/products", ["New product"]],
+      ["/suppliers", ["New supplier"]],
+      ["/customers", ["New customer"]],
+      ["/purchase-orders", ["New purchase order"]],
+      ["/sales-orders", ["New sales order"]],
+      ["/quotations", ["New quotation"]],
+      ["/stock-counts", ["New count"]],
+    ];
+    for (const [route, actions] of lists) {
+      await page.goto(route);
+      for (const name of actions) {
+        await expect(page.getByRole("link", { name })).toHaveCount(0);
+        await expect(page.getByRole("button", { name })).toHaveCount(0);
+      }
+    }
+
+    // The dashboard shortcut is hidden too.
+    await page.goto("/");
+    await expect(page.getByRole("link", { name: /New Purchase Order/ })).toHaveCount(0);
+  });
+
+  test("demo viewer: dedicated new/edit routes render a permission state, not a form", async ({ page, request }) => {
+    const token = await apiToken(request);
+    const supplierId = await firstId(request, token, "suppliers");
+    const customerId = await firstId(request, token, "customers");
+    const productId = await firstId(request, token, "products");
+
+    await loginAs(page, { email: demoViewerEmail(), password: ADMIN.password });
+
+    await page.goto("/products/new");
+    await expectNoWriteForm(page, "product.create");
+    await page.goto(`/products/${productId}/edit`);
+    await expectNoWriteForm(page, "product.create");
+
+    await page.goto("/suppliers/new");
+    await expectNoWriteForm(page, "supplier.create");
+    await page.goto(`/suppliers/${supplierId}/edit`);
+    await expectNoWriteForm(page, "supplier.create");
+
+    await page.goto("/customers/new");
+    await expectNoWriteForm(page, "customer.create");
+    await page.goto(`/customers/${customerId}/edit`);
+    await expectNoWriteForm(page, "customer.create");
+
+    await page.goto("/purchase-orders/new");
+    await expectNoWriteForm(page, "purchase_order.create");
+    await page.goto("/sales-orders/new");
+    await expectNoWriteForm(page, "sales_order.create");
+    await page.goto("/quotations/new");
+    await expectNoWriteForm(page, "sales_order.create");
+    await page.goto("/inventory/new");
+    await expectNoWriteForm(page, "inventory.adjust");
+    await page.goto("/goods-receipts/new");
+    await expectNoWriteForm(page, "goods_receipt.post");
+  });
+
+  test("demo viewer: detail pages have no edit actions and titles are correct", async ({ page, request }) => {
+    const token = await apiToken(request);
+    const supplierId = await firstId(request, token, "suppliers");
+    const productId = await firstId(request, token, "products");
+
+    await loginAs(page, { email: demoViewerEmail(), password: ADMIN.password });
+
+    await page.goto(`/suppliers/${supplierId}`);
+    await expect(page.getByRole("link", { name: /Edit supplier/ })).toHaveCount(0);
+
+    await page.goto(`/products/${productId}`);
+    await expect(page.getByRole("link", { name: /Edit product/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Archive" })).toHaveCount(0);
+
+    // The edit route used to be titled "Not found" while rendering.
+    await page.goto(`/suppliers/${supplierId}/edit`);
+    await expect(page).toHaveTitle(/^Suppliers — Northstar ERP$/);
+    await page.goto(`/products/${productId}/edit`);
+    await expect(page).toHaveTitle(/^Products — Northstar ERP$/);
+  });
+
+  test("demo viewer: administration routes stay behind their permission gates", async ({ page }) => {
+    await loginAs(page, { email: demoViewerEmail(), password: ADMIN.password });
+    for (const route of ["/users", "/audit-log", "/settings"]) {
+      await page.goto(route);
+      await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+    }
+    // Employees read is not granted to the demo role either.
+    await page.goto("/employees");
+    await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+  });
+
+  test("regression: an admin still sees and can open the write actions", async ({ page }) => {
+    await loginAs(page, ADMIN);
+
+    await page.goto("/products");
+    await expect(page.getByRole("link", { name: "New product" })).toBeVisible();
+    await page.goto("/suppliers");
+    await expect(page.getByRole("link", { name: "New supplier" })).toBeVisible();
+    await page.goto("/purchase-orders");
+    await expect(page.getByRole("link", { name: "New purchase order" })).toBeVisible();
+    await page.goto("/sales-orders");
+    await expect(page.getByRole("link", { name: "New sales order" })).toBeVisible();
+
+    await page.goto("/branches");
+    await page.getByRole("button", { name: "New branch" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+
+    await page.goto("/purchase-orders/new");
+    await expect(page.getByRole("heading", { name: "New purchase order" })).toBeVisible();
+  });
+});

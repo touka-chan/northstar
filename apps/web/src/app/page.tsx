@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { SalesMtdChart } from "@/components/dashboard/sales-mtd-chart";
 import { TopProducts } from "@/components/dashboard/top-products";
@@ -6,7 +5,7 @@ import { RecentPOs } from "@/components/dashboard/recent-pos";
 import { PendingApprovals } from "@/components/dashboard/pending-approvals";
 import { DateRangeChip } from "@/components/dashboard/date-range-chip";
 import { Greeting } from "@/components/dashboard/greeting";
-import { IconPlus } from "@/components/ui/icons";
+import { NewPurchaseOrderLink } from "@/components/dashboard/new-purchase-order-link";
 import { kpis } from "@/lib/data";
 
 export default function OverviewPage() {
@@ -19,10 +18,7 @@ export default function OverviewPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <DateRangeChip />
-          <Link href="/purchase-orders/new" className="btn-primary">
-            New Purchase Order
-            <IconPlus className="size-3.5" />
-          </Link>
+          <NewPurchaseOrderLink />
         </div>
       </div>
 

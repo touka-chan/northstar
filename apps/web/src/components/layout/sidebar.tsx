@@ -30,7 +30,7 @@ interface SidebarProps {
 export function Sidebar({ drawerOpen, onDrawerClose }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { can, persona, signOut } = useSession();
+  const { can, persona, roleLabel, signOut } = useSession();
   const { branch, setBranch, allowed, branches, canSeeAll } = useScope();
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [ctxOpen, setCtxOpen] = useState(false);
@@ -290,7 +290,7 @@ export function Sidebar({ drawerOpen, onDrawerClose }: SidebarProps) {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[12.5px] font-bold leading-tight">{persona.name}</span>
-                  <span className="block truncate text-[10.5px] font-medium leading-tight text-ink-3">{persona.role}</span>
+                  <span className="block truncate text-[10.5px] font-medium leading-tight text-ink-3">{roleLabel}</span>
                 </span>
                 <IconChevronsUpDown className="ml-auto size-3.5 shrink-0 text-ink-4" />
               </span>

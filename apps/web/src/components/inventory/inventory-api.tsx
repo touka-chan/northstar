@@ -9,6 +9,7 @@ import { inventoryApi, type ApiBalance, type ApiMovement } from "@/lib/inventory
 import { useSession } from "@/components/session-provider";
 import { RecordForm } from "@/components/module/record-form";
 import { RecordMissing } from "@/components/module/record-missing";
+import { NoPermission } from "@/components/module/no-permission";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { SkeletonTable } from "@/components/ui/skeleton";
@@ -346,6 +347,7 @@ export function AdjustmentFormRoute() {
 
 function ApiAdjustmentForm({ data }: { data: ReturnType<typeof useBalances> }) {
   const router = useRouter();
+  const { can } = useSession();
   const { toast } = useToast();
   const idempotencyKey = useRef<string>(globalThis.crypto?.randomUUID?.() ?? `adj-${Date.now()}`);
   const [balanceId, setBalanceId] = useState("");
@@ -355,6 +357,10 @@ function ApiAdjustmentForm({ data }: { data: ReturnType<typeof useBalances> }) {
   const [reference, setReference] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+
+  if (!can("inventory.adjust")) {
+    return <NoPermission permission="inventory.adjust" backHref="/inventory" backLabel="Inventory" />;
+  }
 
   const selected = data.balances.find((entry) => entry.id === balanceId);
 
