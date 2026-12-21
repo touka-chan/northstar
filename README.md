@@ -1,16 +1,25 @@
 # Northstar ERP
 
-A multi-branch distribution ERP for a simulated client in the Philippines: inventory,
-purchasing, sales, finance, HR and organization management, in PHP with Asia/Manila
-timestamps. This is a portfolio project built against a written SRS, not a product.
+Multi-branch inventory, purchasing and sales for distribution companies in the
+Philippines: products, suppliers and customers, purchase orders and goods
+receipts, quotations, sales orders, invoices and payments, transfers and stock
+counts, with branch-level scoping and an audit log. Amounts are in PHP and dates
+in Asia/Manila.
 
-> **Demo / portfolio project.** Every record is synthetic sample data. It is **not
-> meant for real business use**.
+> **Status:** a working demo build running on sample company data for the
+> fictional Northstar Trading Corporation. Not built yet: tax/VAT, unit costing
+> and valuation, an accounting ledger and period close, email delivery and
+> configurable approval rules; expenses and the dashboard are sample UI without
+> an API.
+
+## Who built this
+
+Northstar ERP is built by [touka-chan](https://github.com/touka-chan).
 
 ## Live demo
 
 - Web app: https://northstar.lancebradly00.workers.dev
-- Demo login (read-only, synthetic data): `demo@northstar.ph` / `<DEMO_PASSWORD>`
+- Demo login (read-only, sample data): `demo@northstar.ph` / `<DEMO_PASSWORD>`
 - The API runs on a free host that sleeps when idle, so the first request can take
   up to a minute. If sign-in shows an error, wait a moment and try again.
 - The demo account is read-only: it can browse inventory, purchasing, sales and
@@ -24,7 +33,7 @@ controllers in `apps/api/src`.
 
 | Area | Screens / API |
 |---|---|
-| Overview | Dashboard (sample UI with synthetic figures, no API) |
+| Overview | Dashboard (sample UI with sample figures, no API) |
 | Inventory | Stock balances, adjustments, stock counts, inter-warehouse transfers |
 | Procurement | Purchase orders, goods receipts |
 | Sales | Quotations, sales orders, invoices |
@@ -40,7 +49,7 @@ concurrent creates never reuse a number.
 
 ## Screens
 
-Captured from the local demo stack (synthetic data):
+Captured from the local stack (sample company data):
 
 | Branches | Warehouses |
 |---|---|
@@ -101,7 +110,7 @@ cp .env.example .env          # set DATABASE_URL and JWT_SECRET
 npm run db:dev               # optional: embedded PostgreSQL on :5432 (keep running)
 npm run prisma:generate
 npm run prisma:migrate      # apply migrations
-npm run db:seed             # demo data
+npm run db:seed             # sample data
 npm run dev                 # http://localhost:3001/api
 ```
 
@@ -114,7 +123,7 @@ npm run dev                 # http://localhost:3000 (talks to the API above)
 ```
 
 `NEXT_PUBLIC_API_URL` (build time) points the web app at the API; leave it unset for
-`http://localhost:3001/api`. Sign in with one of the seeded demo accounts.
+`http://localhost:3001/api`. Sign in with one of the seeded accounts.
 
 ## Tests and CI
 

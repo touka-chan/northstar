@@ -48,6 +48,7 @@ export class ApiError extends Error {
 
 /** The free API host sleeps: say so instead of a raw status code. */
 const FRIENDLY_UNAVAILABLE = "The server may be waking up. Try again in a minute.";
+const FRIENDLY_TOO_MANY = "Too many attempts. Please wait a minute and try again.";
 
 export async function apiFetch<T>(
   path: string,
@@ -70,11 +71,19 @@ export async function apiFetch<T>(
   }
 
   if (!response.ok) {
-    let message = response.status === 502 || response.status === 504 ? FRIENDLY_UNAVAILABLE : `Request failed (${response.status})`;
+    const friendly =
+      response.status === 502 || response.status === 504
+        ? FRIENDLY_UNAVAILABLE
+        : response.status === 429
+          ? FRIENDLY_TOO_MANY
+          : undefined;
+    let message = friendly ?? `Request failed (${response.status})`;
     try {
       const payload = (await response.json()) as { message?: string | string[] };
-      if (Array.isArray(payload.message)) message = payload.message.join(", ");
-      else if (payload.message && response.status !== 502 && response.status !== 504) message = payload.message;
+      if (!friendly) {
+        if (Array.isArray(payload.message)) message = payload.message.join(", ");
+        else if (payload.message) message = payload.message;
+      }
     } catch {
       /* non-JSON error body */
     }

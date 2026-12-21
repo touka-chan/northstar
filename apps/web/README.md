@@ -42,7 +42,7 @@ npm run lint       # ESLint (Next.js recommended + TypeScript; warnings do not f
   permissions and branch scope come from the API); when it is unreachable,
   the console falls back to the local demo role model.
 
-All data is synthetic demo data. Approvals, forms and settings are in-memory
+All data is sample company data. Approvals, forms and settings are in-memory
 only until every module is wired to the NestJS API.
 
 ## Connect to the API
