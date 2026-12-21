@@ -32,6 +32,9 @@
  *   npm run demo:data -- --confirm                            dry run
  *   npm run demo:data -- --confirm --apply                    apply
  *   npm run demo:data -- --confirm --apply --allow-rerun      resume / apply again
+ *   npm run demo:data -- --confirm --apply --top-up           top up stock and sales
+ *     (same prompts; runs on top of an applied demo without --allow-rerun,
+ *      finds its work by stable notes/keys and adds nothing twice)
  */
 import "dotenv/config";
 import readline from "node:readline";
@@ -46,6 +49,7 @@ import { FinanceService } from "../src/finance/finance.service";
 import { InventoryService } from "../src/inventory/inventory.service";
 import { TransfersService } from "../src/stock/transfers.service";
 import { CountsService } from "../src/stock/counts.service";
+import { QuotationsService } from "../src/quotations/quotations.service";
 import type { AuthUser } from "../src/common/auth-user";
 import { resolveDatabaseUrl } from "./credentials";
 import { databaseName, describeTarget } from "./backup-lib";
@@ -53,6 +57,8 @@ import { databaseName, describeTarget } from "./backup-lib";
 export const DEMO_MARKER_KEY = "demo.data.version";
 export const DEMO_VERSION = 1;
 export const DEMO_TAG = "Demo data";
+/** Stable note prefix of the documents created by --top-up. */
+export const TOPUP_TAG = `${DEMO_TAG} top-up`;
 const SEED = 20261221;
 
 /**
@@ -189,6 +195,7 @@ export interface DemoCounts {
   transfers: number;
   stockCounts: number;
   adjustments: number;
+  quotations: number;
 }
 
 export interface DemoDataResult {
@@ -222,6 +229,7 @@ const emptyCounts = (): DemoCounts => ({
   categories: 0, units: 0, products: 0, suppliers: 0, customers: 0,
   purchaseOrders: 0, goodsReceipts: 0, salesOrders: 0, dispatches: 0,
   invoices: 0, payments: 0, transfers: 0, stockCounts: 0, adjustments: 0,
+  quotations: 0,
 });
 
 /** Progress with elapsed time and a simple ETA after the first few items. */
@@ -474,6 +482,7 @@ interface FlowDeps {
   inventory: InventoryService;
   transfers: TransfersService;
   counts: CountsService;
+  quotations: QuotationsService;
 }
 
 interface FlowRefs {
@@ -798,6 +807,227 @@ async function runFlows(
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Top-up: stock the warehouses and bring the sales side to life      */
+/* ------------------------------------------------------------------ */
+
+const TOPUP_STOCK_ROUNDS = 2;
+const TOPUP_QUOTATIONS = 10;
+const TOPUP_COUNTS = 2;
+
+/**
+ * Additive follow-up to the first apply: posts more stock, then progresses the
+ * existing DEMO-tagged draft sales orders as far as the real state machine and
+ * stock allow (confirm, full/partial dispatch, invoices, payments), adds
+ * quotations and stock counts. Every step is found by its stable note or
+ * idempotency key, so a second run (or a resumed run) adds nothing twice.
+ */
+async function topUpFlows(
+  prisma: PrismaService,
+  deps: FlowDeps,
+  actors: ActorRefs,
+  refs: FlowRefs,
+  rng: Rng,
+  counts: DemoCounts
+): Promise<void> {
+  const { productIds: products, supplierIds: suppliers, customerIds: customers, warehouses } = refs;
+  const companyId = await companyOf(prisma);
+  const progress = new Progress();
+  let step = "starting";
+
+  try {
+    /* 1. Stock every warehouse so confirmations can reserve. */
+    progress.start("Stocking receipts", warehouses.length * TOPUP_STOCK_ROUNDS);
+    for (let w = 0; w < warehouses.length; w++) {
+      for (let round = 0; round < TOPUP_STOCK_ROUNDS; round++) {
+        const warehouse = warehouses[w];
+        const index = w * TOPUP_STOCK_ROUNDS + round;
+        step = `stocking purchase order ${index + 1}`;
+        const a = actors.forBranch(warehouse);
+        // Every demo product in every warehouse, so confirmations can reserve.
+        const lines = products.map((productId) => ({ productId, quantity: rng.int(50, 100), unitCost: rng.int(100, 900) }));
+        let po = await prisma.purchaseOrder.findFirst({ where: { companyId, notes: `${TOPUP_TAG} #S${index}` }, include: { items: true } });
+        if (!po) {
+          const created = await deps.purchasing.create(
+            { supplierId: rng.pick(suppliers), warehouseId: warehouse.id, expectedDate: iso(businessDay(rng.int(5, 60))), notes: `${TOPUP_TAG} #S${index}`, lines },
+            a.purchaser
+          );
+          counts.purchaseOrders += 1;
+          po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: created.id }, include: { items: true } });
+        }
+        if (po.status === "Draft") {
+          await deps.purchasing.submit(po.id, a.purchaser);
+          po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, include: { items: true } });
+        }
+        if (po.status === "Submitted") {
+          await deps.purchasing.approve(po.id, a.approver);
+          po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, include: { items: true } });
+        }
+        if (["Approved", "Partially Received", "Overdue"].includes(po.status)) {
+          const receiptLines = po.items
+            .filter((item) => item.quantityOrdered > item.quantityReceived)
+            .map((item) => {
+              const outstanding = item.quantityOrdered - item.quantityReceived;
+              return { poItemId: item.id, received: outstanding, accepted: outstanding, rejected: 0, damaged: 0 };
+            });
+          if (receiptLines.length > 0) {
+            const receipt = await deps.purchasing.receive(
+              po.id,
+              { lines: receiptLines, idempotencyKey: `demo-topup-gr-${index}`, notes: `${TOPUP_TAG} #S${index}` },
+              a.receiver
+            );
+            if (!receipt.duplicate) counts.goodsReceipts += 1;
+          }
+        }
+        progress.tick();
+      }
+    }
+
+    /* 2. Progress existing demo sales orders (never below 20% drafts). */
+    const demoOrders = await prisma.salesOrder.findMany({
+      where: { companyId, notes: { startsWith: `${DEMO_TAG} #` } },
+      include: { items: true },
+      orderBy: { number: "asc" },
+    });
+    const drafts = demoOrders.filter((so) => so.status === "Draft");
+    const keepDrafts = Math.floor(demoOrders.length * 0.2);
+    const toProcess = drafts.slice(0, Math.max(0, drafts.length - keepDrafts));
+    progress.start("Sales orders progressed", toProcess.length);
+    for (let i = 0; i < toProcess.length; i++) {
+      const so = toProcess[i];
+      step = `sales order ${so.number}`;
+      const warehouse = warehouses.find((entry) => entry.id === so.warehouseId) ?? warehouses[0];
+      const a = actors.forBranch(warehouse);
+      try {
+        await deps.sales.confirm(so.id, a.seller);
+      } catch {
+        progress.tick();
+        continue; // still not enough stock: stays Draft
+      }
+      // Spread: every third left confirmed, every third partially dispatched,
+      // the rest fully dispatched (which also creates the invoice).
+      const mode = i % 3;
+      if (mode !== 2) {
+        const fresh = await prisma.salesOrder.findUniqueOrThrow({ where: { id: so.id }, include: { items: true } });
+        if (["Confirmed", "Partially Fulfilled"].includes(fresh.status)) {
+          const lines = fresh.items
+            .filter((item) => item.quantityFulfilled < item.quantity)
+            .map((item) => {
+              const outstanding = item.quantity - item.quantityFulfilled;
+              return { soItemId: item.id, quantity: mode === 1 ? Math.max(1, Math.floor(outstanding / 2)) : outstanding };
+            });
+          if (lines.length > 0) {
+            try {
+              const result = await deps.sales.dispatch(so.id, { lines, idempotencyKey: `demo-topup-sd-${so.number}` }, a.dispatcher);
+              if (!result.duplicate) counts.dispatches += 1;
+            } catch {
+              /* insufficient stock: stays Confirmed */
+            }
+          }
+        }
+      }
+      progress.tick();
+    }
+
+    /* 3. Payments on the demo invoices (never above the balance). */
+    const demoInvoices = await prisma.invoice.findMany({
+      where: { companyId, salesOrder: { notes: { startsWith: `${DEMO_TAG} #` } } },
+      include: { payments: true, salesOrder: { include: { items: true } } },
+      orderBy: { number: "asc" },
+    });
+    progress.start("Payments", demoInvoices.length);
+    for (let i = 0; i < demoInvoices.length; i++) {
+      const invoice = demoInvoices[i];
+      step = `payment for ${invoice.number}`;
+      const total = (invoice.salesOrder?.items ?? []).reduce((sum, item) => sum + item.quantity * Number(item.unitPrice), 0);
+      const paid = invoice.payments.filter((p) => p.status === "Posted").reduce((sum, p) => sum + Number(p.amount), 0);
+      const balance = total - paid;
+      const mode = i % 3; // 0 full, 1 partial, 2 unpaid
+      if (balance > 0 && mode < 2) {
+        const amount = mode === 0 ? balance : Math.max(1, Math.floor(balance / 2));
+        const result = await deps.finance.recordPayment(
+          invoice.id,
+          { amount, method: rng.pick(PAYMENT_METHODS), reference: `DEMO-TOPUP-PAY-${i + 1}`, paidAt: iso(businessDay(rng.int(0, 60))), idempotencyKey: `demo-topup-pay-${i}` },
+          actors.cashier
+        );
+        if (!result.payment.duplicate) counts.payments += 1;
+      }
+      progress.tick();
+    }
+
+    /* 4. Quotations up to a round total, with mixed statuses. */
+    const existingQuotations = await prisma.quotation.count({ where: { companyId, notes: { startsWith: DEMO_TAG } } });
+    const quotasToAdd = Math.max(0, TOPUP_QUOTATIONS - existingQuotations);
+    progress.start("Quotations", quotasToAdd);
+    const statuses = ["Draft", "Sent", "Accepted", "Rejected"] as const;
+    for (let i = 0; i < quotasToAdd; i++) {
+      const index = existingQuotations + i;
+      step = `quotation ${index + 1}`;
+      const warehouse = warehouses[index % warehouses.length];
+      const a = actors.forBranch(warehouse);
+      const created = await deps.quotations.create(
+        {
+          customerId: rng.pick(customers),
+          branchId: warehouse.branchId,
+          validUntil: iso(businessDay(-rng.int(5, 30))),
+          notes: `${DEMO_TAG} #Q${index + 1}`,
+          lines: [{ productId: rng.pick(products), quantity: rng.int(1, 10), unitPrice: rng.int(150, 1200) }],
+        },
+        a.seller
+      );
+      counts.quotations += 1;
+      const status = statuses[index % statuses.length];
+      if (status !== "Draft") await deps.quotations.setStatus(created.id, { status }, a.seller);
+      progress.tick();
+    }
+
+    /* 5. Two more stock counts. */
+    progress.start("Stock counts", TOPUP_COUNTS);
+    for (let i = 0; i < TOPUP_COUNTS; i++) {
+      const index = 305 + i;
+      step = `stock count ${index}`;
+      const warehouse = warehouses[(i + 1) % warehouses.length];
+      const a = actors.forBranch(warehouse);
+      let count = await prisma.stockCount.findFirst({ where: { companyId, notes: note(index) }, include: { items: true } });
+      if (!count) {
+        const created = await deps.counts.create({ warehouseId: warehouse.id, notes: note(index) }, a.stockUser);
+        count = await prisma.stockCount.findUniqueOrThrow({ where: { id: created.id }, include: { items: true } });
+        counts.stockCounts += 1;
+      }
+      if (["Counting", "Submitted"].includes(count.status)) {
+        const lines = count.items.map((item) => ({ itemId: item.id, countedQuantity: item.systemQuantity }));
+        if (lines.length > 0) await deps.counts.saveLines(count.id, { lines }, a.stockUser);
+        await deps.counts.approve(count.id, a.stockUser);
+      }
+      progress.tick();
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Failed at ${step}: ${message}`);
+  }
+}
+
+/** What a top-up would add, from the current data (approximate for stock-dependent steps). */
+async function topUpPreview(prisma: PrismaService, warehouses: number): Promise<DemoCounts> {
+  const companyId = await companyOf(prisma);
+  const [stockPos, demoOrders, demoDrafts, demoInvoices, demoQuotations, topupCounts] = await Promise.all([
+    prisma.purchaseOrder.count({ where: { companyId, notes: { startsWith: TOPUP_TAG } } }),
+    prisma.salesOrder.count({ where: { companyId, notes: { startsWith: `${DEMO_TAG} #` } } }),
+    prisma.salesOrder.count({ where: { companyId, notes: { startsWith: `${DEMO_TAG} #` }, status: "Draft" } }),
+    prisma.invoice.count({ where: { companyId, salesOrder: { notes: { startsWith: `${DEMO_TAG} #` } } } }),
+    prisma.quotation.count({ where: { companyId, notes: { startsWith: DEMO_TAG } } }),
+    prisma.stockCount.count({ where: { companyId, notes: { startsWith: `${DEMO_TAG} #30` } } }),
+  ]);
+  const counts = emptyCounts();
+  counts.purchaseOrders = Math.max(0, warehouses * TOPUP_STOCK_ROUNDS - stockPos);
+  counts.goodsReceipts = counts.purchaseOrders;
+  counts.dispatches = Math.max(0, demoDrafts - Math.floor(demoOrders * 0.2));
+  counts.payments = demoInvoices;
+  counts.quotations = Math.max(0, TOPUP_QUOTATIONS - demoQuotations);
+  counts.stockCounts = Math.max(0, TOPUP_COUNTS - Math.max(0, topupCounts - 3));
+  return counts;
+}
+
 /** The single company of this deployment (cached per process). */
 let cachedCompanyId: string | undefined;
 async function companyOf(prisma: PrismaService): Promise<string> {
@@ -815,7 +1045,7 @@ async function companyOf(prisma: PrismaService): Promise<string> {
 
 export async function runDemoData(
   prisma: PrismaService,
-  options: { apply: boolean; allowRerun?: boolean; targets?: Partial<DemoTargets> }
+  options: { apply: boolean; allowRerun?: boolean; targets?: Partial<DemoTargets>; topUp?: boolean }
 ): Promise<DemoDataResult> {
   const targets = targetsWith(options.targets);
   const inspection = await inspect(prisma);
@@ -842,13 +1072,17 @@ export async function runDemoData(
     };
   }
   if (inspection.warehouses.length < 2) problems.push("at least two active warehouses are needed for transfers");
-  if (inspection.demoTaggedPOs > 0 && !alreadyApplied && !options.allowRerun) {
-    problems.push(
-      `found ${inspection.demoTaggedPOs} existing "${DEMO_TAG}" purchase orders without a completion marker (an earlier apply stopped part-way); pass --allow-rerun to resume without duplicating them`
-    );
-  }
-  if (alreadyApplied && !options.allowRerun) {
-    problems.push("demo data was already applied (marker demo.data.version exists); pass --allow-rerun to run again");
+  // A top-up is meant to run on top of an applied demo, so the marker and the
+  // earlier demo documents do not block it (it finds its own work by note/key).
+  if (!options.topUp) {
+    if (inspection.demoTaggedPOs > 0 && !alreadyApplied && !options.allowRerun) {
+      problems.push(
+        `found ${inspection.demoTaggedPOs} existing "${DEMO_TAG}" purchase orders without a completion marker (an earlier apply stopped part-way); pass --allow-rerun to resume without duplicating them`
+      );
+    }
+    if (alreadyApplied && !options.allowRerun) {
+      problems.push("demo data was already applied (marker demo.data.version exists); pass --allow-rerun to run again");
+    }
   }
 
   const mastersPlan: DemoCounts = {
@@ -859,18 +1093,20 @@ export async function runDemoData(
     suppliers: Math.max(0, targets.suppliers - inspection.supplierCount),
     customers: Math.max(0, targets.customers - inspection.customerCount),
   };
-  const planned: DemoCounts = {
-    ...mastersPlan,
-    purchaseOrders: alreadyApplied ? 0 : targets.purchaseOrders,
-    goodsReceipts: alreadyApplied ? 0 : Math.round(targets.purchaseOrders * 0.75),
-    salesOrders: alreadyApplied ? 0 : targets.salesOrders,
-    dispatches: alreadyApplied ? 0 : Math.round(targets.salesOrders * 0.6),
-    invoices: alreadyApplied ? 0 : Math.round(targets.salesOrders * 0.6),
-    payments: alreadyApplied ? 0 : Math.round(targets.salesOrders * 0.5),
-    transfers: alreadyApplied ? 0 : targets.transfers,
-    stockCounts: alreadyApplied ? 0 : targets.stockCounts,
-    adjustments: alreadyApplied ? 0 : targets.adjustments,
-  };
+  const planned: DemoCounts = options.topUp
+    ? { ...mastersPlan, ...(await topUpPreview(prisma, inspection.warehouses.length)) }
+    : {
+        ...mastersPlan,
+        purchaseOrders: alreadyApplied ? 0 : targets.purchaseOrders,
+        goodsReceipts: alreadyApplied ? 0 : Math.round(targets.purchaseOrders * 0.75),
+        salesOrders: alreadyApplied ? 0 : targets.salesOrders,
+        dispatches: alreadyApplied ? 0 : Math.round(targets.salesOrders * 0.6),
+        invoices: alreadyApplied ? 0 : Math.round(targets.salesOrders * 0.6),
+        payments: alreadyApplied ? 0 : Math.round(targets.salesOrders * 0.5),
+        transfers: alreadyApplied ? 0 : targets.transfers,
+        stockCounts: alreadyApplied ? 0 : targets.stockCounts,
+        adjustments: alreadyApplied ? 0 : targets.adjustments,
+      };
 
   if (!options.apply || problems.length > 0) {
     return { dryRun: !options.apply, companyId, alreadyApplied, counts: planned, problems, notes };
@@ -886,6 +1122,7 @@ export async function runDemoData(
     inventory: new InventoryService(prisma, audit, scope),
     transfers: new TransfersService(prisma, audit, scope),
     counts: new CountsService(prisma, audit, scope),
+    quotations: new QuotationsService(prisma, audit, scope),
   };
 
   const counts = emptyCounts();
@@ -902,8 +1139,14 @@ export async function runDemoData(
     .filter((c) => c.code.startsWith("DEMO-CUS-"))
     .map((c) => c.id);
 
-  console.log("Creating documents through the application services…");
-  await runFlows(prisma, deps, actorsResult, { productIds, supplierIds, customerIds, warehouses: inspection.warehouses }, rng, counts, targets);
+  const refs = { productIds, supplierIds, customerIds, warehouses: inspection.warehouses };
+  if (options.topUp) {
+    console.log("Topping up stock and progressing the demo sales orders…");
+    await topUpFlows(prisma, deps, actorsResult, refs, rng, counts);
+  } else {
+    console.log("Creating documents through the application services…");
+    await runFlows(prisma, deps, actorsResult, refs, rng, counts, targets);
+  }
 
   const markerValue = { version: DEMO_VERSION, appliedAt: new Date().toISOString(), counts: { ...counts } };
   await prisma.companySetting.upsert({
@@ -958,6 +1201,7 @@ function printCounts(title: string, counts: DemoCounts): void {
     ["transfers", counts.transfers],
     ["stockCounts", counts.stockCounts],
     ["adjustments", counts.adjustments],
+    ["quotations", counts.quotations],
   ];
   for (const [label, value] of lines) console.log(`  ${label}: ${value}`);
 }
@@ -967,6 +1211,7 @@ async function main(): Promise<void> {
   if (!argv.includes("--confirm")) throw new Error("Refusing to run without --confirm");
   const apply = argv.includes("--apply");
   const allowRerun = argv.includes("--allow-rerun");
+  const topUp = argv.includes("--top-up");
 
   const connectionString = await resolveDatabaseUrl();
   console.log(`Target: ${describeTarget(connectionString)}`);
@@ -977,7 +1222,7 @@ async function main(): Promise<void> {
   const prisma = buildDemoClient(connectionString);
   try {
     // Inspect first so a refused apply never reaches the backup prompt.
-    const preview = await runDemoData(prisma, { apply: false, allowRerun });
+    const preview = await runDemoData(prisma, { apply: false, allowRerun, topUp });
     for (const text of preview.notes) console.log(`Note: ${text}`);
     if (preview.problems.length > 0) {
       console.log("Problems:");
@@ -997,7 +1242,7 @@ async function main(): Promise<void> {
 
     const started = Date.now();
     try {
-      const result = await runDemoData(prisma, { apply: true, allowRerun });
+      const result = await runDemoData(prisma, { apply: true, allowRerun, topUp });
       printCounts("Created:", result.counts);
       console.log(`Done in ${Math.round((Date.now() - started) / 1000)}s.`);
     } catch (error) {
