@@ -120,7 +120,32 @@ changed, and an existing Employee record is renamed only when it is the demo
 one (`DEMO-VIEWER`). Sign in with it afterwards: only permitted modules appear in the
 navigation and write actions are hidden on every screen.
 
-## 5. Tests
+## Demo data
+
+`apps/api/scripts/demo-data.ts` fills an existing demo database with realistic
+activity (more products, suppliers, customers, purchase orders, receipts,
+sales orders, dispatches, invoices, payments, transfers and stock counts)
+**through the application's own services**, so every business rule holds. It
+only ever adds - it never deletes, truncates or updates an existing row, never
+touches users, roles, passwords or settings (other than its own `demo.data`
+marker), and refuses to run twice unless `--allow-rerun` is passed (master
+records use deterministic `DEMO-` codes, documents are tagged "Demo data").
+
+```powershell
+cd apps/api
+npm run demo:data -- --confirm                        # dry run: prints what would be created, writes nothing
+# take a backup first (see docs/BACKUP-RESTORE.md), then:
+npm run demo:data -- --confirm --apply                # creates the data
+npm run demo:data -- --confirm --apply --allow-rerun  # already applied: adds nothing new
+```
+
+Prompts, in order: database credentials (only when `DATABASE_URL` is unset),
+**type the database name**, and - for `--apply` only - **type `backup-taken`**
+after taking a backup. The dry-run output lists counts by type and any
+problems it saw (for example missing actors for the required permissions).
+Dispatches, receipts, invoices and movements carry today's date (that is how
+the real flows stamp them); expected and paid dates are backdated across the
+last 90 days. To undo, restore the pre-run backup.
 
 ```powershell
 cd apps/api
