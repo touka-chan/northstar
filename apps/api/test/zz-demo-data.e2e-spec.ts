@@ -38,6 +38,7 @@ const urlFor = (database: string): string => {
 interface CoreOptions {
   apply: boolean;
   allowRerun?: boolean;
+  topUp?: boolean;
   targets?: Record<string, number>;
   /** Adds this many ms before every real SQL round trip (wraps the pg pool). */
   delayMs?: number;
@@ -92,6 +93,7 @@ const { runDemoData, TX_OPTIONS } = require("./scripts/demo-data.ts");
     const result = await runDemoData(client, {
       apply: process.env.DEMO_APPLY === "1",
       allowRerun: process.env.DEMO_RERUN === "1",
+      topUp: process.env.DEMO_TOPUP === "1",
       targets: process.env.DEMO_TARGETS ? JSON.parse(process.env.DEMO_TARGETS) : undefined,
     });
     console.log("RESULT_JSON:" + JSON.stringify(result));
@@ -105,6 +107,7 @@ function coreEnv(databaseUrl: string, options: CoreOptions): NodeJS.ProcessEnv {
     DATABASE_URL: databaseUrl,
     DEMO_APPLY: options.apply ? "1" : "0",
     DEMO_RERUN: options.allowRerun ? "1" : "0",
+    DEMO_TOPUP: options.topUp ? "1" : "0",
     ...(options.targets ? { DEMO_TARGETS: JSON.stringify(options.targets) } : {}),
     ...(options.delayMs ? { DEMO_DELAY_MS: String(options.delayMs) } : {}),
   };
@@ -243,6 +246,65 @@ describe("Demo data script (e2e)", () => {
     expect(await snapshotSeeded()).toBe(seededSnapshot);
   });
 
+  it("top-up stocks the branches and brings the sales side to life, idempotently", async () => {
+    const before = {
+      invoices: await prisma.invoice.count({ where: { companyId } }),
+      payments: await prisma.payment.count({ where: { companyId } }),
+    };
+    const topUp = await runCore(TEST_DATABASE_URL, { apply: true, topUp: true });
+    expect(topUp.problems).toEqual([]);
+    expect(topUp.counts.purchaseOrders).toBeGreaterThan(0);
+
+    // Mix targets: at most 20% of the demo sales orders stay Draft, with a
+    // realistic spread across the other statuses.
+    const orders = await prisma.salesOrder.findMany({ where: { companyId, notes: { startsWith: `${DEMO_TAG} #` } }, select: { status: true } });
+    expect(orders.length).toBeGreaterThan(0);
+    expect(orders.filter((order) => order.status === "Draft").length).toBeLessThanOrEqual(Math.floor(orders.length * 0.2));
+    expect(orders.filter((order) => ["Confirmed", "Partially Fulfilled"].includes(order.status)).length).toBeGreaterThan(0);
+    expect(orders.filter((order) => order.status === "Fulfilled").length).toBeGreaterThan(0);
+
+    expect(await prisma.invoice.count({ where: { companyId } })).toBeGreaterThan(before.invoices);
+    expect(await prisma.payment.count({ where: { companyId } })).toBeGreaterThan(before.payments);
+    expect(await prisma.quotation.count({ where: { companyId, notes: { startsWith: DEMO_TAG } } })).toBeGreaterThanOrEqual(8);
+    const quotations = await prisma.quotation.findMany({ where: { companyId, notes: { startsWith: DEMO_TAG } }, select: { status: true } });
+    expect(new Set(quotations.map((entry) => entry.status)).size).toBeGreaterThan(1);
+
+    // Invariants after the top-up.
+    const products = await prisma.product.findMany({ where: { companyId, sku: { startsWith: "DEMO-SKU-" } }, select: { id: true } });
+    const movements = await prisma.stockMovement.groupBy({ where: { productId: { in: products.map((p) => p.id) } }, by: ["productId", "warehouseId"], _sum: { quantity: true } });
+    for (const balance of await prisma.inventoryBalance.findMany({ where: { productId: { in: products.map((p) => p.id) } } })) {
+      const movement = movements.find((m) => m.productId === balance.productId && m.warehouseId === balance.warehouseId);
+      expect(movement?._sum.quantity ?? 0).toBe(balance.onHand);
+    }
+    expect(await prisma.inventoryBalance.count({ where: { companyId, OR: [{ onHand: { lt: 0 } }, { reserved: { lt: 0 } }, { inTransit: { lt: 0 } }] } })).toBe(0);
+    const numbers = await prisma.salesOrder.findMany({ select: { number: true } });
+    expect(new Set(numbers.map((n) => n.number)).size).toBe(numbers.length);
+    const invoices = await prisma.invoice.findMany({ where: { companyId }, include: { salesOrder: { include: { items: true } }, payments: true } });
+    for (const invoice of invoices) {
+      const total = (invoice.salesOrder?.items ?? []).reduce((sum, item) => sum + item.quantity * Number(item.unitPrice), 0);
+      const paid = invoice.payments.filter((p) => p.status === "Posted").reduce((sum, p) => sum + Number(p.amount), 0);
+      expect(paid).toBeLessThanOrEqual(total + 0.001);
+    }
+
+    // A second top-up adds nothing (same notes, same idempotency keys).
+    const snapshot = {
+      pos: await prisma.purchaseOrder.count({ where: { companyId } }),
+      invoices: await prisma.invoice.count({ where: { companyId } }),
+      payments: await prisma.payment.count({ where: { companyId } }),
+      quotations: await prisma.quotation.count({ where: { companyId } }),
+    };
+    const again = await runCore(TEST_DATABASE_URL, { apply: true, topUp: true });
+    expect(again.problems).toEqual([]);
+    expect(again.counts.purchaseOrders).toBe(0);
+    expect(again.counts.payments).toBe(0);
+    expect(again.counts.quotations).toBe(0);
+    expect(await prisma.purchaseOrder.count({ where: { companyId } })).toBe(snapshot.pos);
+    expect(await prisma.invoice.count({ where: { companyId } })).toBe(snapshot.invoices);
+    expect(await prisma.payment.count({ where: { companyId } })).toBe(snapshot.payments);
+    expect(await prisma.quotation.count({ where: { companyId } })).toBe(snapshot.quotations);
+    expect(await snapshotSeeded()).toBe(seededSnapshot);
+  });
+
   it("refuses a second apply without --allow-rerun and adds nothing with it", async () => {
     const before = await prisma.purchaseOrder.count({ where: { companyId } });
     expect((await runCore(TEST_DATABASE_URL, { apply: false })).problems.join(" ")).toContain("already applied");
@@ -309,7 +371,8 @@ describe("Demo data script (e2e)", () => {
     ]);
     const invoices = await prisma.invoice.findMany({ where: { companyId, salesOrderId: { in: sos.map((s) => s.id) } }, select: { id: true } });
     const dispatches = await prisma.salesDispatch.findMany({ where: { companyId, salesOrderId: { in: sos.map((s) => s.id) } }, select: { id: true } });
-    const payments = await prisma.payment.findMany({ where: { OR: [{ invoiceId: { in: invoices.map((i) => i.id) } }, { reference: { startsWith: "DEMO-PAY-" } }] }, select: { id: true } });
+    const payments = await prisma.payment.findMany({ where: { OR: [{ invoiceId: { in: invoices.map((i) => i.id) } }, { reference: { startsWith: "DEMO-PAY-" } }, { reference: { startsWith: "DEMO-TOPUP-PAY-" } }] }, select: { id: true } });
+    const quotations = await prisma.quotation.findMany({ where: { companyId, notes: { startsWith: DEMO_TAG } }, select: { id: true } });
     const movements = await prisma.stockMovement.findMany({
       where: { companyId, OR: [{ productId: { in: products.map((p) => p.id) } }, { sourceId: { in: counts.map((c) => c.id) } }] },
       select: { id: true },
@@ -318,10 +381,13 @@ describe("Demo data script (e2e)", () => {
       ...pos.map((r) => r.id), ...sos.map((r) => r.id), ...receipts.map((r) => r.id),
       ...transfers.map((r) => r.id), ...counts.map((r) => r.id), ...invoices.map((r) => r.id),
       ...dispatches.map((r) => r.id), ...payments.map((r) => r.id), ...movements.map((r) => r.id),
+      ...quotations.map((r) => r.id),
     ];
 
     await prisma.payment.deleteMany({ where: { id: { in: payments.map((p) => p.id) } } });
     await prisma.invoice.deleteMany({ where: { id: { in: invoices.map((i) => i.id) } } });
+    await prisma.quotationItem.deleteMany({ where: { quotationId: { in: quotations.map((q) => q.id) } } });
+    await prisma.quotation.deleteMany({ where: { id: { in: quotations.map((q) => q.id) } } });
     await prisma.salesDispatch.deleteMany({ where: { id: { in: dispatches.map((d) => d.id) } } });
     await prisma.salesOrderItem.deleteMany({ where: { salesOrderId: { in: sos.map((s) => s.id) } } });
     await prisma.salesOrder.deleteMany({ where: { id: { in: sos.map((s) => s.id) } } });

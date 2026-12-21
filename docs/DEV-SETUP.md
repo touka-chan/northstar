@@ -136,8 +136,20 @@ cd apps/api
 npm run demo:data -- --confirm                        # dry run: prints what would be created, writes nothing
 # take a backup first (see docs/BACKUP-RESTORE.md), then:
 npm run demo:data -- --confirm --apply                # creates the data
-npm run demo:data -- --confirm --apply --allow-rerun  # already applied: adds nothing new
+npm run demo:data -- --confirm --apply --allow-rerun  # resume / apply again
+npm run demo:data -- --confirm --apply --top-up       # second pass: more stock + sales activity
 ```
+
+**Top-up (`--top-up`).** After the first apply the sales side can look thin,
+because sales orders whose warehouse has no stock stay Draft. The top-up runs
+on an already-applied demo (no `--allow-rerun` needed): it posts more receipts
+in every warehouse, progresses the existing demo sales orders (confirm,
+partial/full dispatch, invoices, payments) and adds quotations and stock
+counts. It is additive and idempotent like the rest - a second top-up adds
+nothing - and never leaves more than 20% of the demo sales orders in Draft.
+Recommended order: backup, dry run (`--confirm --top-up`), then apply
+(`--confirm --apply --top-up`). Expect roughly 5-15 minutes against a remote
+database.
 
 Prompts, in order: database credentials (only when `DATABASE_URL` is unset),
 **type the database name**, and - for `--apply` only - **type `backup-taken`**
