@@ -1,60 +1,171 @@
 /**
- * The additive demo-data script (scripts/demo-data.ts) on the seeded database:
- * dry run writes nothing; apply goes through the real services (sequences,
- * movements, audit); invariants hold (balances reconcile with the ledger,
- * numbers unique, invoices consistent); a second run is refused without
+ * The additive demo-data script (scripts/demo-data.ts): dry run writes
+ * nothing; apply goes through the real services (sequences, movements,
+ * audit); invariants hold (balances reconcile with the ledger, numbers
+ * unique, invoices consistent); a second run is refused without
  * --allow-rerun and adds no duplicates with it; seeded rows are untouched.
+ * Under latency: the default 5 s transaction timeout is too short for the
+ * remote database and the demo client's TX_OPTIONS are inherited by
+ * $transaction. A killed run resumes with --allow-rerun without duplicating.
  * Named zz-* so it runs after the other suites against the shared test DB.
  */
-import { execFile } from "node:child_process";
+import { execFile, execSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { promisify } from "node:util";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { Client } from "pg";
 import { TEST_DATABASE_URL } from "./env";
 import { hashPassword } from "../src/auth/password";
 import type { PrismaService } from "../src/prisma/prisma.service";
 
 const execFileAsync = promisify(execFile);
+const ROOT = path.resolve(__dirname, "..");
+const BASE = process.env.E2E_API_URL ?? "http://localhost:3101/api";
+const RUN = `${Date.now()}`;
+const LATENCY_DB = `demo_latency_${RUN}`;
+const RESUME_DB = `demo_resume_${RUN}`;
+
+jest.setTimeout(900_000);
+
+const urlFor = (database: string): string => {
+  const url = new URL(TEST_DATABASE_URL);
+  url.pathname = `/${database}`;
+  return url.toString();
+};
+
+interface CoreOptions {
+  apply: boolean;
+  allowRerun?: boolean;
+  targets?: Record<string, number>;
+  /** Adds this many ms before every real SQL round trip (wraps the pg pool). */
+  delayMs?: number;
+}
 
 /**
- * Runs the script's exported core (runDemoData) in a ts-node subprocess.
- * Jest's CJS loader cannot load the NestJS ESM modules the script's services
- * import, while Node/ts-node can - the same code path the CLI uses.
+ * Inline program for a subprocess: builds the client and calls the script's
+ * exported core (runDemoData). Jest's CJS loader cannot load the NestJS ESM
+ * modules the script's services import, while Node/ts-node can - the same
+ * code path the CLI uses.
  */
-async function runCore(apply: boolean, allowRerun = false): Promise<{ dryRun: boolean; counts: Record<string, number>; problems: string[] }> {
-  const code = [
-    'const { runDemoData } = require("./scripts/demo-data.ts");',
-    'const { PrismaService } = require("./src/prisma/prisma.service");',
-    "(async () => {",
-    "  const prisma = new PrismaService();",
-    "  try {",
-    "    const result = await runDemoData(prisma, { apply: process.env.DEMO_APPLY === '1', allowRerun: process.env.DEMO_RERUN === '1' });",
-    "    console.log('RESULT_JSON:' + JSON.stringify(result));",
-    "  } finally { await prisma.$disconnect().catch(() => undefined); }",
-    "})().catch((error) => { console.error(error); process.exit(1); });",
-  ].join("\n");
-  const { stdout } = await execFileAsync(process.execPath, ["-r", "ts-node/register/transpile-only", "-e", code], {
-    cwd: path.resolve(__dirname, ".."),
-    env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL, DEMO_APPLY: apply ? "1" : "0", DEMO_RERUN: allowRerun ? "1" : "0" },
-    timeout: 420_000,
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  const line = stdout.split("\n").find((entry) => entry.startsWith("RESULT_JSON:"));
-  if (!line) throw new Error(`demo-data core produced no result: ${stdout.slice(-500)}`);
-  return JSON.parse(line.slice("RESULT_JSON:".length)) as { dryRun: boolean; counts: Record<string, number>; problems: string[] };
+function coreCode(): string {
+  return `
+const { PrismaClient } = require("@prisma/client");
+const { PrismaPg } = require("@prisma/adapter-pg");
+const { Pool } = require("pg");
+const { runDemoData, TX_OPTIONS } = require("./scripts/demo-data.ts");
+
+(async () => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const delayMs = Number(process.env.DEMO_DELAY_MS || 0);
+  if (delayMs > 0) {
+    // Simulate a high-latency remote database at the driver level: every real
+    // SQL round trip waits delayMs, for pooled queries and transaction clients.
+    const pause = () => new Promise((resolve) => setTimeout(resolve, delayMs));
+    const originalQuery = pool.query.bind(pool);
+    pool.query = (...args) => pause().then(() => originalQuery(...args));
+    const originalConnect = pool.connect.bind(pool);
+    const patched = new WeakSet();
+    const patch = (client) => {
+      if (!client || patched.has(client)) return;
+      patched.add(client);
+      const query = client.query.bind(client);
+      client.query = (...a) => pause().then(() => query(...a));
+    };
+    pool.connect = (...args) => {
+      const last = args[args.length - 1];
+      if (typeof last === "function") {
+        return originalConnect(...args.slice(0, -1), (error, client, done) => {
+          patch(client);
+          last(error, client, done);
+        });
+      }
+      return originalConnect(...args).then((client) => {
+        patch(client);
+        return client;
+      });
+    };
+  }
+  const client = new PrismaClient({ adapter: new PrismaPg(pool), transactionOptions: TX_OPTIONS });
+  try {
+    const result = await runDemoData(client, {
+      apply: process.env.DEMO_APPLY === "1",
+      allowRerun: process.env.DEMO_RERUN === "1",
+      targets: process.env.DEMO_TARGETS ? JSON.parse(process.env.DEMO_TARGETS) : undefined,
+    });
+    console.log("RESULT_JSON:" + JSON.stringify(result));
+  } finally { await client.$disconnect().catch(() => undefined); }
+})().catch((error) => { console.error("CORE_ERROR:" + error.message); process.exit(1); });`;
+}
+
+function coreEnv(databaseUrl: string, options: CoreOptions): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    DATABASE_URL: databaseUrl,
+    DEMO_APPLY: options.apply ? "1" : "0",
+    DEMO_RERUN: options.allowRerun ? "1" : "0",
+    ...(options.targets ? { DEMO_TARGETS: JSON.stringify(options.targets) } : {}),
+    ...(options.delayMs ? { DEMO_DELAY_MS: String(options.delayMs) } : {}),
+  };
+}
+
+async function runCore(
+  databaseUrl: string,
+  options: CoreOptions
+): Promise<{ dryRun: boolean; counts: Record<string, number>; problems: string[] }> {
+  try {
+    const { stdout } = await execFileAsync(process.execPath, ["-r", "ts-node/register/transpile-only", "-e", coreCode()], {
+      cwd: ROOT,
+      env: coreEnv(databaseUrl, options),
+      timeout: 600_000,
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    const line = stdout.split("\n").find((entry) => entry.startsWith("RESULT_JSON:"));
+    if (!line) throw new Error(`demo-data core produced no result: ${stdout.slice(-500)}`);
+    return JSON.parse(line.slice("RESULT_JSON:".length)) as { dryRun: boolean; counts: Record<string, number>; problems: string[] };
+  } catch (error) {
+    const failure = error as { stderr?: string; message: string };
+    throw new Error(`${failure.message}\n${failure.stderr ?? ""}`.trim());
+  }
 }
 
 const DEMO_MARKER_KEY = "demo.data.version";
 const DEMO_TAG = "Demo data";
 
-jest.setTimeout(600_000);
+async function createDatabase(name: string): Promise<void> {
+  const server = new Client({ connectionString: urlFor("postgres") });
+  await server.connect();
+  try {
+    await server.query(`CREATE DATABASE "${name}"`);
+  } finally {
+    await server.end();
+  }
+}
 
-const BASE = process.env.E2E_API_URL ?? "http://localhost:3101/api";
+async function dropDatabase(name: string): Promise<void> {
+  const server = new Client({ connectionString: urlFor("postgres") });
+  await server.connect();
+  try {
+    await server.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+  } finally {
+    await server.end();
+  }
+}
+
+function migrateAndSeed(database: string): void {
+  const env = { ...process.env, DATABASE_URL: urlFor(database) };
+  execSync("npx prisma migrate deploy", { cwd: ROOT, env, stdio: "pipe" });
+  execSync("npx ts-node prisma/seed.ts", { cwd: ROOT, env, stdio: "pipe" });
+}
+
+const connect = (database: string): PrismaClient =>
+  new PrismaClient({ adapter: new PrismaPg({ connectionString: urlFor(database) }) });
 
 describe("Demo data script (e2e)", () => {
-  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: TEST_DATABASE_URL }) }) as unknown as PrismaService;
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: TEST_DATABASE_URL }),
+  }) as unknown as PrismaService;
   let companyId = "";
   let seededSnapshot = "";
 
@@ -76,7 +187,7 @@ describe("Demo data script (e2e)", () => {
 
   it("dry run writes nothing", async () => {
     const before = await prisma.purchaseOrder.count({ where: { companyId } });
-    const preview = await runCore(false);
+    const preview = await runCore(TEST_DATABASE_URL, { apply: false });
     expect(preview.problems).toEqual([]);
     expect(preview.counts.purchaseOrders).toBeGreaterThan(0);
     expect(await prisma.purchaseOrder.count({ where: { companyId } })).toBe(before);
@@ -84,7 +195,7 @@ describe("Demo data script (e2e)", () => {
   });
 
   it("apply creates realistic volumes through the real flows with every invariant", async () => {
-    const result = await runCore(true);
+    const result = await runCore(TEST_DATABASE_URL, { apply: true });
     expect(result.problems).toEqual([]);
     expect(result.dryRun).toBe(false);
     expect(result.counts.purchaseOrders).toBe(32);
@@ -94,11 +205,9 @@ describe("Demo data script (e2e)", () => {
     expect(result.counts.invoices).toBeGreaterThan(0);
     expect(result.counts.payments).toBeGreaterThan(0);
 
-    // Marker recorded in the same run.
     const marker = await prisma.companySetting.findUnique({ where: { companyId_key: { companyId, key: DEMO_MARKER_KEY } } });
     expect(marker).not.toBeNull();
 
-    // All generated purchase orders are demo-tagged; counts landed near the targets.
     const demoPOs = await prisma.purchaseOrder.findMany({ where: { companyId, notes: { contains: DEMO_TAG } }, select: { id: true, number: true, status: true } });
     expect(demoPOs.length).toBeGreaterThanOrEqual(30);
     const statuses = new Set(demoPOs.map((po) => po.status));
@@ -106,20 +215,13 @@ describe("Demo data script (e2e)", () => {
     expect(statuses.has("Submitted")).toBe(true);
     expect(statuses.has("Approved")).toBe(true);
 
-    // Document numbers unique, and the demo ones are consecutive per type.
-    for (const [model, prefix] of [
-      ["purchaseOrder", "PO"],
-      ["salesOrder", "SO"],
-      ["invoice", "INV"],
-    ] as const) {
+    for (const model of ["purchaseOrder", "salesOrder", "invoice"] as const) {
       const delegates = prisma as unknown as Record<string, { findMany: (args: unknown) => Promise<{ number: string }[]> }>;
       const rows = await delegates[model].findMany({ where: { companyId }, select: { number: true } });
       const numbers = rows.map((r) => r.number);
       expect(new Set(numbers).size).toBe(numbers.length);
-      void prefix;
     }
 
-    // Ledger sums equal balances for demo products; no negative balances anywhere.
     const demoProducts = await prisma.product.findMany({ where: { companyId, sku: { startsWith: "DEMO-SKU-" } }, select: { id: true } });
     const demoIds = demoProducts.map((p) => p.id);
     const movements = await prisma.stockMovement.groupBy({ where: { companyId, productId: { in: demoIds } }, by: ["productId", "warehouseId"], _sum: { quantity: true } });
@@ -128,41 +230,30 @@ describe("Demo data script (e2e)", () => {
       const movement = movements.find((m) => m.productId === balance.productId && m.warehouseId === balance.warehouseId);
       expect(movement?._sum.quantity ?? 0).toBe(balance.onHand);
     }
-    const negative = await prisma.inventoryBalance.count({ where: { companyId, OR: [{ onHand: { lt: 0 } }, { reserved: { lt: 0 } }, { inTransit: { lt: 0 } }] } });
-    expect(negative).toBe(0);
+    expect(await prisma.inventoryBalance.count({ where: { companyId, OR: [{ onHand: { lt: 0 } }, { reserved: { lt: 0 } }, { inTransit: { lt: 0 } }] } })).toBe(0);
 
-    // Invoice totals match order lines and payments never exceed the total.
-    const invoices = await prisma.invoice.findMany({
-      where: { companyId },
-      include: { salesOrder: { include: { items: true } }, payments: true },
-    });
+    const invoices = await prisma.invoice.findMany({ where: { companyId }, include: { salesOrder: { include: { items: true } }, payments: true } });
     for (const invoice of invoices) {
       const total = (invoice.salesOrder?.items ?? []).reduce((sum, item) => sum + item.quantity * Number(item.unitPrice), 0);
       const paid = invoice.payments.filter((p) => p.status === "Posted").reduce((sum, p) => sum + Number(p.amount), 0);
       expect(paid).toBeLessThanOrEqual(total + 0.001);
     }
 
-    // Audit entries exist for the created flows.
-    const demoAudit = await prisma.auditLog.count({ where: { action: { in: ["purchase_order.created", "goods_receipt.posted", "sales_order.created", "sales_order.dispatched"] } } });
-    expect(demoAudit).toBeGreaterThan(50);
-
-    // The seeded rows are unchanged (no deletes, renames or password changes).
+    expect(await prisma.auditLog.count({ where: { action: { in: ["purchase_order.created", "goods_receipt.posted", "sales_order.created", "sales_order.dispatched"] } } })).toBeGreaterThan(50);
     expect(await snapshotSeeded()).toBe(seededSnapshot);
   });
 
   it("refuses a second apply without --allow-rerun and adds nothing with it", async () => {
     const before = await prisma.purchaseOrder.count({ where: { companyId } });
-    const refused = await runCore(false);
-    expect(refused.problems.join(" ")).toContain("already applied");
-    expect((await runCore(true)).problems.join(" ")).toContain("already applied");
+    expect((await runCore(TEST_DATABASE_URL, { apply: false })).problems.join(" ")).toContain("already applied");
+    expect((await runCore(TEST_DATABASE_URL, { apply: true })).problems.join(" ")).toContain("already applied");
 
-    const again = await runCore(true, true);
+    const again = await runCore(TEST_DATABASE_URL, { apply: true, allowRerun: true });
     expect(again.problems).toEqual([]);
     expect(again.counts.purchaseOrders).toBe(0);
     expect(again.counts.products).toBe(0);
     expect(await prisma.purchaseOrder.count({ where: { companyId } })).toBe(before);
-    const demoSkuCount = await prisma.product.count({ where: { companyId, sku: { startsWith: "DEMO-SKU-" } } });
-    expect(demoSkuCount).toBeLessThanOrEqual(30);
+    expect(await prisma.product.count({ where: { companyId, sku: { startsWith: "DEMO-SKU-" } } })).toBeLessThanOrEqual(30);
   });
 
   it("the demo viewer can read the populated data and still cannot write", async () => {
@@ -190,8 +281,7 @@ describe("Demo data script (e2e)", () => {
       const headers = { authorization: `Bearer ${token}` };
       const orders = await fetch(`${BASE}/purchase-orders?pageSize=5`, { headers });
       expect(orders.status).toBe(200);
-      const body = (await orders.json()) as { total: number };
-      expect(body.total).toBeGreaterThanOrEqual(30);
+      expect(((await orders.json()) as { total: number }).total).toBeGreaterThanOrEqual(30);
       const write = await fetch(`${BASE}/branches`, {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
@@ -251,6 +341,136 @@ describe("Demo data script (e2e)", () => {
     await prisma.customer.deleteMany({ where: { id: { in: customers.map((c) => c.id) } } });
     await prisma.companySetting.deleteMany({ where: { companyId, key: DEMO_MARKER_KEY } });
     await prisma.$disconnect();
+  });
+});
+
+describe("Demo data script under latency and after a killed run", () => {
+  const clientOf = new Map<string, PrismaClient>();
+  const prismaFor = (database: string): PrismaClient => {
+    if (!clientOf.has(database)) clientOf.set(database, connect(database));
+    return clientOf.get(database)!;
+  };
+
+  beforeAll(async () => {
+    for (const database of [LATENCY_DB, RESUME_DB]) {
+      await createDatabase(database);
+      migrateAndSeed(database);
+    }
+  });
+
+  afterAll(async () => {
+    for (const client of clientOf.values()) await client.$disconnect();
+    await dropDatabase(LATENCY_DB);
+    await dropDatabase(RESUME_DB);
+  });
+
+  it("the demo client's transaction options are inherited, the defaults are too short", async () => {
+    const code = `
+const { PrismaClient } = require("@prisma/client");
+const { PrismaPg } = require("@prisma/adapter-pg");
+const { TX_OPTIONS } = require("./scripts/demo-data.ts");
+(async () => {
+  const url = process.env.DATABASE_URL;
+  const make = (options) => new PrismaClient({ adapter: new PrismaPg({ connectionString: url }), ...options });
+  let legacyError = "none";
+  const legacy = make({});
+  try {
+    await legacy.$transaction(async (tx) => {
+      await tx.$queryRaw\`SELECT 1 AS one FROM (SELECT pg_sleep(5.5)) AS slow\`;
+      await tx.company.findFirst();
+    });
+  } catch (error) { legacyError = error.message.replace(/\\s+/g, " "); }
+  await legacy.$disconnect();
+  const withOptions = await make({ transactionOptions: TX_OPTIONS }).$transaction(async (tx) => {
+    await tx.$queryRaw\`SELECT 1 AS one FROM (SELECT pg_sleep(5.5)) AS slow\`;
+    await tx.company.findFirst();
+    return "completed";
+  });
+  console.log("LEGACY_ERROR:" + legacyError.slice(0, 200));
+  console.log("WITH_OPTIONS:" + withOptions);
+})().catch((error) => { console.error(error); process.exit(1); });`;
+    const { stdout } = await execFileAsync(process.execPath, ["-r", "ts-node/register/transpile-only", "-e", code], {
+      cwd: ROOT,
+      env: { ...process.env, DATABASE_URL: urlFor(LATENCY_DB) },
+      timeout: 300_000,
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    const legacy = stdout.split("\n").find((line) => line.startsWith("LEGACY_ERROR:")) ?? "";
+    expect(legacy).toMatch(/timeout|Transaction API error/i);
+    expect(stdout).toContain("WITH_OPTIONS:completed");
+  });
+
+  it("completes a reduced plan under 150 ms per query latency", async () => {
+    const result = await runCore(urlFor(LATENCY_DB), {
+      apply: true,
+      // Above the seeded counts (10/6/6) so the DEMO master sets are not empty.
+      targets: { products: 12, suppliers: 8, customers: 8, purchaseOrders: 3, salesOrders: 2, transfers: 1, stockCounts: 1, adjustments: 1 },
+      delayMs: 150,
+    });
+    expect(result.problems).toEqual([]);
+    expect(result.counts.purchaseOrders).toBe(3);
+    expect(await prismaFor(LATENCY_DB).companySetting.findFirst({ where: { key: DEMO_MARKER_KEY } })).not.toBeNull();
+  });
+
+  it("a killed run resumes with --allow-rerun without duplicates and keeps the invariants", async () => {
+    const database = RESUME_DB;
+    const prisma = prismaFor(database);
+    const targets = { products: 12, suppliers: 8, customers: 8, purchaseOrders: 6, salesOrders: 4, transfers: 2, stockCounts: 2, adjustments: 2 };
+    const seededBefore = JSON.stringify(await prisma.user.findMany({ select: { id: true, passwordHash: true, status: true }, orderBy: { email: "asc" } }));
+
+    // Kill the process once a few purchase orders exist: exactly what a lost
+    // connection or Ctrl+C does to the apply.
+    const child: ChildProcess = spawn(process.execPath, ["-r", "ts-node/register/transpile-only", "-e", coreCode()], {
+      cwd: ROOT,
+      env: coreEnv(urlFor(database), { apply: true, targets }),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let childOutput = "";
+    child.stdout?.on("data", (chunk: Buffer) => (childOutput += chunk.toString()));
+    child.stderr?.on("data", (chunk: Buffer) => (childOutput += chunk.toString()));
+    const exited = new Promise<void>((resolve) => child.on("exit", () => resolve()));
+    const deadline = Date.now() + 180_000;
+    for (;;) {
+      const demoPOs = await prisma.purchaseOrder.count({ where: { notes: { contains: DEMO_TAG } } });
+      if (demoPOs >= 2) break;
+      if (child.exitCode !== null) throw new Error(`the killed run exited early:\n${childOutput.slice(-1500)}`);
+      if (Date.now() > deadline) {
+        child.kill();
+        await exited;
+        throw new Error(`the killed run never created demo purchase orders:\n${childOutput.slice(-1500)}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    child.kill();
+    await exited;
+
+    expect(await prisma.purchaseOrder.count({ where: { notes: { contains: DEMO_TAG } } })).toBeGreaterThan(0);
+    expect(await prisma.companySetting.findFirst({ where: { key: DEMO_MARKER_KEY } })).toBeNull();
+
+    const resumed = await runCore(urlFor(database), { apply: true, allowRerun: true, targets });
+    expect(resumed.problems).toEqual([]);
+
+    // No duplicates: each demo note appears at most once per document type.
+    for (const model of ["purchaseOrder", "salesOrder", "transfer", "stockCount"] as const) {
+      const delegates = prisma as unknown as Record<string, { groupBy: (args: unknown) => Promise<{ notes: string | null; _count: { _all: number } }[]> }>;
+      const groups = await delegates[model].groupBy({ by: ["notes"], where: { notes: { contains: DEMO_TAG } }, _count: { _all: true } });
+      expect(groups.filter((g) => g._count._all > 1)).toEqual([]);
+    }
+
+    // Invariants: unique numbers, ledger equals balances, nothing negative.
+    const numbers = (await prisma.purchaseOrder.findMany({ select: { number: true } })).map((r) => r.number);
+    expect(new Set(numbers).size).toBe(numbers.length);
+    const products = await prisma.product.findMany({ where: { sku: { startsWith: "DEMO-SKU-" } }, select: { id: true } });
+    const movements = await prisma.stockMovement.groupBy({ by: ["productId", "warehouseId"], where: { productId: { in: products.map((p) => p.id) } }, _sum: { quantity: true } });
+    for (const balance of await prisma.inventoryBalance.findMany({ where: { productId: { in: products.map((p) => p.id) } } })) {
+      const movement = movements.find((m) => m.productId === balance.productId && m.warehouseId === balance.warehouseId);
+      expect(movement?._sum.quantity ?? 0).toBe(balance.onHand);
+    }
+    expect(await prisma.inventoryBalance.count({ where: { OR: [{ onHand: { lt: 0 } }, { reserved: { lt: 0 } }, { inTransit: { lt: 0 } }] } })).toBe(0);
+
+    // Seeded users untouched and the marker written.
+    expect(JSON.stringify(await prisma.user.findMany({ select: { id: true, passwordHash: true, status: true }, orderBy: { email: "asc" } }))).toBe(seededBefore);
+    expect(await prisma.companySetting.findFirst({ where: { key: DEMO_MARKER_KEY } })).not.toBeNull();
   });
 });
 

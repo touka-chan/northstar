@@ -6,13 +6,24 @@
  * typing "backup-taken" first).
  *
  * Idempotency: a CompanySetting marker (demo.data.version) is written after
- * every flow. A second apply is refused unless --allow-rerun is passed; with
- * the flag, master records are never duplicated (deterministic DEMO codes).
- * Masters are created in one transaction; each document then goes through the
- * application's own services (their own transactions, exactly like a real API
- * call), and the marker is written last. If a run dies mid-apply, the documents
- * created so far are valid real-flow documents tagged "Demo data", and a re-run
- * refuses instead of duplicating them.
+ * every flow. A second apply is refused unless --allow-rerun is passed.
+ *
+ * Resuming after a failure: every step is safe to retry. Masters use
+ * deterministic DEMO codes (createMany + skipDuplicates), documents are found
+ * by their stable "Demo data #N" note or idempotency key, and each flow
+ * continues from the status it is already in (submit only a Draft, approve
+ * only a Submitted order, receive/dispatch/pay only with the same idempotency
+ * key, ...). So `--allow-rerun` after a partial run only adds what is missing:
+ * nothing is duplicated and no non-demo row is ever read for writing or
+ * changed. The marker is written last; a run that dies leaves the documents it
+ * already created (valid real-flow documents) and the next --allow-rerun run
+ * finishes the rest.
+ *
+ * Latency: the script's Prisma client is created with generous interactive
+ * transaction options (see TX_OPTIONS) and its own transactions pass them
+ * explicitly, so a remote database with hundreds of milliseconds per round
+ * trip does not hit the 5 s default transaction timeout. The production API's
+ * timeouts are untouched.
  *
  * The script NEVER deletes, truncates or updates existing rows, and never
  * touches users, roles, passwords or settings (other than its own marker).
@@ -20,13 +31,15 @@
  * Usage (from apps/api):
  *   npm run demo:data -- --confirm                            dry run
  *   npm run demo:data -- --confirm --apply                    apply
- *   npm run demo:data -- --confirm --apply --allow-rerun      apply again
+ *   npm run demo:data -- --confirm --apply --allow-rerun      resume / apply again
  */
 import "dotenv/config";
 import readline from "node:readline";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { AuditService } from "../src/audit/audit.service";
 import { BranchScopeService } from "../src/common/common.module";
-import { PrismaService } from "../src/prisma/prisma.service";
+import type { PrismaService } from "../src/prisma/prisma.service";
 import { PurchasingService } from "../src/purchasing/purchasing.service";
 import { SalesService } from "../src/sales/sales.service";
 import { FinanceService } from "../src/finance/finance.service";
@@ -42,8 +55,32 @@ export const DEMO_VERSION = 1;
 export const DEMO_TAG = "Demo data";
 const SEED = 20261221;
 
-const TARGETS = { categories: 7, products: 30, suppliers: 12, customers: 20, purchaseOrders: 32, salesOrders: 55, transfers: 8, stockCounts: 3, adjustments: 4 } as const;
+/**
+ * Interactive transaction limits for the demo script only: a high-latency
+ * remote database needs far more than Prisma's 2 s maxWait / 5 s timeout.
+ * maxWait = how long to wait for a connection, timeout = how long the
+ * transaction may run.
+ */
+export const TX_OPTIONS = { maxWait: 60_000, timeout: 300_000 } as const;
+
 const PAYMENT_METHODS = ["Cash", "Bank transfer", "Check", "GCash"] as const;
+
+export const TARGETS = {
+  categories: 7,
+  products: 30,
+  suppliers: 12,
+  customers: 20,
+  purchaseOrders: 32,
+  salesOrders: 55,
+  transfers: 8,
+  stockCounts: 3,
+  adjustments: 4,
+} as const;
+export type DemoTargets = { [K in keyof typeof TARGETS]: number };
+
+function targetsWith(override?: Partial<DemoTargets>): DemoTargets {
+  return { ...TARGETS, ...override };
+}
 
 function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
@@ -187,6 +224,26 @@ const emptyCounts = (): DemoCounts => ({
   invoices: 0, payments: 0, transfers: 0, stockCounts: 0, adjustments: 0,
 });
 
+/** Progress with elapsed time and a simple ETA after the first few items. */
+class Progress {
+  private readonly started = Date.now();
+  private label = "";
+  private done = 0;
+  private total = 0;
+  start(label: string, total: number): void {
+    this.label = label;
+    this.total = total;
+    this.done = 0;
+  }
+  tick(n = 1): void {
+    this.done += n;
+    if (this.done % 5 !== 0 && this.done !== this.total) return;
+    const elapsed = (Date.now() - this.started) / 1000;
+    const eta = this.done >= 3 ? ` · ~${Math.round((elapsed / this.done) * (this.total - this.done))}s left` : "";
+    console.log(`[${elapsed.toFixed(1)}s] ${this.label} ${this.done}/${this.total}${eta}`);
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Inspection                                                          */
 /* ------------------------------------------------------------------ */
@@ -232,16 +289,16 @@ async function loadActors(prisma: PrismaService, companyId: string): Promise<Act
   if (!stockUser) missing.push("no active user with inventory.adjust");
   if (!purchaser || !approver || !receiver || !seller || !dispatcher || !cashier || !stockUser) return { missing };
 
-  const forBranch = (Ref: WarehouseRef): ActorRefs => {
-    const canAccess = (permission: string, excludeId?: string) =>
-      users.find(
+  // Each flow uses an actor who is assigned to that flow's branch, falling
+  // back to the global pick (the API would refuse a branch outside the scope).
+  const forBranch = (ref: WarehouseRef): ActorRefs => {
+    const pick = (permission: string, fallback: AuthUser, excludeId?: string): AuthUser => {
+      const found = users.find(
         (user) =>
           user.id !== excludeId &&
-          user.branchAccess.some((entry) => entry.branchId === Ref.branchId) &&
+          user.branchAccess.some((entry) => entry.branchId === ref.branchId) &&
           user.roles.some((r) => r.role.permissions.some((p) => p.permission.code === permission))
       );
-    const pick = (permission: string, fallback: AuthUser, excludeId?: string): AuthUser => {
-      const found = canAccess(permission, excludeId);
       return found ? authOf(found) : fallback;
     };
     const purchaserHere = pick("purchase_order.create", authOf(purchaser));
@@ -330,87 +387,79 @@ async function inspect(prisma: PrismaService): Promise<Inspection> {
   };
 }
 
-function plannedMasters(inspection: Inspection): DemoCounts {
-  return {
-    ...emptyCounts(),
-    categories: Math.max(0, TARGETS.categories - inspection.categoryCount),
-    units: Math.max(0, 5 - inspection.unitCount),
-    products: Math.max(0, TARGETS.products - inspection.productCount),
-    suppliers: Math.max(0, TARGETS.suppliers - inspection.supplierCount),
-    customers: Math.max(0, TARGETS.customers - inspection.customerCount),
-  };
-}
-
 /* ------------------------------------------------------------------ */
-/* Masters (ONE transaction; existing rows are never modified)         */
+/* Masters (four small transactions; existing rows are never modified) */
 /* ------------------------------------------------------------------ */
 
-async function ensureMasters(
-  prisma: PrismaService,
-  companyId: string,
-  plan: DemoCounts
-): Promise<DemoCounts> {
+async function ensureMasters(prisma: PrismaService, companyId: string, plan: DemoCounts): Promise<DemoCounts> {
   const created = emptyCounts();
+
   await prisma.$transaction(async (tx) => {
-    const categoryByName = new Map<string, string>();
-    for (const name of CATEGORY_NAMES) {
-      const existing = await tx.category.findFirst({ where: { companyId, name } });
-      if (existing) categoryByName.set(name, existing.id);
-      else if (created.categories < plan.categories) {
-        const row = await tx.category.create({ data: { companyId, name } });
-        categoryByName.set(name, row.id);
-        created.categories += 1;
-      }
+    const existingCategories = new Set((await tx.category.findMany({ where: { companyId }, select: { name: true } })).map((c) => c.name));
+    const missingCategories = CATEGORY_NAMES.filter((name) => !existingCategories.has(name)).slice(0, plan.categories);
+    if (missingCategories.length > 0) {
+      const result = await tx.category.createMany({ data: missingCategories.map((name) => ({ companyId, name })), skipDuplicates: true });
+      created.categories = result.count;
     }
-
-    for (const code of UNIT_CODES) {
-      const existing = await tx.unitOfMeasure.findFirst({ where: { companyId, code } });
-      if (!existing && created.units < plan.units) {
-        await tx.unitOfMeasure.create({ data: { companyId, code, name: code, precision: 0 } });
-        created.units += 1;
-      }
-    }
-
-    const pcUnit = await tx.unitOfMeasure.findFirst({ where: { companyId, code: "PC" } });
-    const existingSkus = new Set((await tx.product.findMany({ where: { companyId }, select: { sku: true } })).map((p) => p.sku));
-    let index = 0;
-    for (const [name, categoryName, cost, price] of PRODUCT_DEFS) {
-      if (created.products >= plan.products) break;
-      index += 1;
-      const sku = `DEMO-SKU-${String(index).padStart(2, "0")}`;
-      if (existingSkus.has(sku)) continue;
-      await tx.product.create({
-        data: {
-          companyId,
-          sku,
-          name,
-          categoryId: categoryByName.get(categoryName) ?? undefined,
-          uomId: pcUnit?.id,
-          sellingPrice: price,
-          purchaseCost: cost,
-          reorderLevel: 10,
-          status: "Active",
-        },
+    const existingUnits = new Set((await tx.unitOfMeasure.findMany({ where: { companyId }, select: { code: true } })).map((u) => u.code));
+    const missingUnits = UNIT_CODES.filter((code) => !existingUnits.has(code)).slice(0, plan.units);
+    if (missingUnits.length > 0) {
+      const result = await tx.unitOfMeasure.createMany({
+        data: missingUnits.map((code) => ({ companyId, code, name: code, precision: 0 })),
+        skipDuplicates: true,
       });
-      created.products += 1;
+      created.units = result.count;
     }
+  }, TX_OPTIONS);
 
-    const existingSupplierCodes = new Set((await tx.supplier.findMany({ where: { companyId }, select: { code: true } })).map((s) => s.code));
-    for (let i = 0; i < SUPPLIER_NAMES.length && created.suppliers < plan.suppliers; i++) {
-      const code = `DEMO-SUP-${String(i + 1).padStart(2, "0")}`;
-      if (existingSupplierCodes.has(code)) continue;
-      await tx.supplier.create({ data: { companyId, code, name: SUPPLIER_NAMES[i], terms: "Net 30", status: "Active" } });
-      created.suppliers += 1;
-    }
+  await prisma.$transaction(async (tx) => {
+    const categories = await tx.category.findMany({ where: { companyId }, select: { id: true, name: true } });
+    const categoryId = new Map(categories.map((c) => [c.name, c.id]));
+    const pc = await tx.unitOfMeasure.findFirst({ where: { companyId, code: "PC" }, select: { id: true } });
+    const existingSkus = new Set((await tx.product.findMany({ where: { companyId }, select: { sku: true } })).map((p) => p.sku));
+    const data = PRODUCT_DEFS.map(([name, category, cost, price], index) => ({
+      companyId,
+      sku: `DEMO-SKU-${String(index + 1).padStart(2, "0")}`,
+      name,
+      categoryId: categoryId.get(category),
+      uomId: pc?.id,
+      sellingPrice: price,
+      purchaseCost: cost,
+      reorderLevel: 10,
+      status: "Active",
+    }))
+      .filter((entry) => !existingSkus.has(entry.sku))
+      .slice(0, plan.products);
+    if (data.length > 0) created.products = (await tx.product.createMany({ data, skipDuplicates: true })).count;
+  }, TX_OPTIONS);
 
-    const existingCustomerCodes = new Set((await tx.customer.findMany({ where: { companyId }, select: { code: true } })).map((c) => c.code));
-    for (let i = 0; i < CUSTOMER_NAMES.length && created.customers < plan.customers; i++) {
-      const code = `DEMO-CUS-${String(i + 1).padStart(2, "0")}`;
-      if (existingCustomerCodes.has(code)) continue;
-      await tx.customer.create({ data: { companyId, code, name: CUSTOMER_NAMES[i], status: "Active" } });
-      created.customers += 1;
-    }
-  });
+  await prisma.$transaction(async (tx) => {
+    const existing = new Set((await tx.supplier.findMany({ where: { companyId }, select: { code: true } })).map((s) => s.code));
+    const data = SUPPLIER_NAMES.map((name, index) => ({
+      companyId,
+      code: `DEMO-SUP-${String(index + 1).padStart(2, "0")}`,
+      name,
+      terms: "Net 30",
+      status: "Active",
+    }))
+      .filter((entry) => !existing.has(entry.code))
+      .slice(0, plan.suppliers);
+    if (data.length > 0) created.suppliers = (await tx.supplier.createMany({ data, skipDuplicates: true })).count;
+  }, TX_OPTIONS);
+
+  await prisma.$transaction(async (tx) => {
+    const existing = new Set((await tx.customer.findMany({ where: { companyId }, select: { code: true } })).map((c) => c.code));
+    const data = CUSTOMER_NAMES.map((name, index) => ({
+      companyId,
+      code: `DEMO-CUS-${String(index + 1).padStart(2, "0")}`,
+      name,
+      status: "Active",
+    }))
+      .filter((entry) => !existing.has(entry.code))
+      .slice(0, plan.customers);
+    if (data.length > 0) created.customers = (await tx.customer.createMany({ data, skipDuplicates: true })).count;
+  }, TX_OPTIONS);
+
   return created;
 }
 
@@ -434,13 +483,27 @@ interface FlowRefs {
   warehouses: WarehouseRef[];
 }
 
+type PoTarget = "draft" | "submitted" | "approved" | "partial" | "received";
+type SoTarget = "draft" | "confirmed" | "partial" | "fulfilled" | "cancelled";
+
+function poTargetList(total: number): PoTarget[] {
+  const pattern: PoTarget[] = ["received", "received", "partial", "partial", "approved", "approved", "submitted", "draft"];
+  return Array.from({ length: total }, (_, index) => pattern[index % pattern.length]);
+}
+
+function soTargetList(total: number): SoTarget[] {
+  const pattern: SoTarget[] = ["fulfilled", "fulfilled", "fulfilled", "draft", "confirmed", "partial", "fulfilled", "confirmed", "draft", "cancelled"];
+  return Array.from({ length: total }, (_, index) => pattern[index % pattern.length]);
+}
+
 async function runFlows(
   prisma: PrismaService,
   deps: FlowDeps,
   actors: ActorRefs,
   refs: FlowRefs,
   rng: Rng,
-  counts: DemoCounts
+  counts: DemoCounts,
+  targets: DemoTargets
 ): Promise<void> {
   const { productIds: products, supplierIds: suppliers, customerIds: customers, warehouses } = refs;
   if (products.length === 0 || suppliers.length === 0 || customers.length === 0 || warehouses.length < 2) {
@@ -448,188 +511,302 @@ async function runFlows(
   }
   const pickProduct = (): string => rng.pick(products);
   const pickWarehouse = (): WarehouseRef => rng.pick(warehouses);
+  const progress = new Progress();
+  let step = "starting";
 
-  /* Purchase orders (32) across branches. Received stock feeds the sales below. */
-  const poTargets = [
-    ...Array.from({ length: 5 }, () => "draft" as const),
-    ...Array.from({ length: 5 }, () => "submitted" as const),
-    ...Array.from({ length: 6 }, () => "approved" as const),
-    ...Array.from({ length: 6 }, () => "partial" as const),
-    ...Array.from({ length: 10 }, () => "received" as const),
-  ];
-  for (let i = 0; i < poTargets.length; i++) {
-    const target = poTargets[i];
-    const warehouse = pickWarehouse();
-    const lineMap = new Map<string, number>();
-    const lineCount = rng.int(1, 3);
-    while (lineMap.size < lineCount) lineMap.set(pickProduct(), rng.int(10, 60));
-    const a = actors.forBranch(warehouse);
-    const created = await deps.purchasing.create(
-      {
-        supplierId: rng.pick(suppliers),
-        warehouseId: warehouse.id,
-        expectedDate: iso(businessDay(rng.int(3, 89))),
-        terms: "Net 30",
-        notes: note(i + 1),
-        lines: [...lineMap.entries()].map(([productId, quantity]) => ({ productId, quantity, unitCost: rng.int(100, 900) })),
-      },
-      a.purchaser
-    );
-    counts.purchaseOrders += 1;
-    const items = created.items;
-    if (target === "draft") continue;
-    await deps.purchasing.submit(created.id, a.purchaser);
-    if (target === "submitted") continue;
-    await deps.purchasing.approve(created.id, a.approver);
-    if (target === "approved") continue;
-    const lines = items.map((item, idx) => {
-      if (target === "partial") {
-        const received = Math.max(1, Math.floor(item.quantityOrdered / 2));
-        return { poItemId: item.id, received, accepted: received, rejected: 0, damaged: 0 };
+  try {
+    /* ---------------- Purchase orders ---------------- */
+    const poTargets = poTargetList(targets.purchaseOrders);
+    progress.start("Purchase orders", poTargets.length);
+    for (let i = 0; i < poTargets.length; i++) {
+      const target = poTargets[i];
+      step = `purchase order ${i + 1}/${poTargets.length}`;
+      const warehouse = pickWarehouse();
+      const lineMap = new Map<string, number>();
+      // Never ask for more distinct products than exist (a small DB has few).
+      const lineCount = Math.min(rng.int(1, 3), products.length);
+      while (lineMap.size < lineCount) lineMap.set(pickProduct(), rng.int(10, 60));
+      const supplierId = rng.pick(suppliers);
+      const expectedDate = iso(businessDay(rng.int(3, 89)));
+      const unitCosts = [...lineMap.keys()].map(() => rng.int(100, 900));
+      const a = actors.forBranch(warehouse);
+
+      let po = await prisma.purchaseOrder.findFirst({ where: { companyId: await companyOf(prisma), notes: note(i + 1) }, include: { items: true } });
+      if (!po) {
+        const created = await deps.purchasing.create(
+          {
+            supplierId,
+            warehouseId: warehouse.id,
+            expectedDate,
+            terms: "Net 30",
+            notes: note(i + 1),
+            lines: [...lineMap.entries()].map(([productId, quantity], index) => ({ productId, quantity, unitCost: unitCosts[index] })),
+          },
+          a.purchaser
+        );
+        counts.purchaseOrders += 1;
+        po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: created.id }, include: { items: true } });
       }
-      const damaged = idx === 0 && item.quantityOrdered > 3 ? 1 : 0;
-      return { poItemId: item.id, received: item.quantityOrdered, accepted: item.quantityOrdered - damaged, rejected: 0, damaged };
-    });
-    await deps.purchasing.receive(created.id, { lines, idempotencyKey: `demo-gr-${i}`, notes: note(i + 1) }, a.receiver);
-    counts.goodsReceipts += 1;
-  }
-
-  /* Receipts have stocked the warehouses; every PO above also left some stock
-     untouched, so sales confirmations below draw on those balances. */
-
-  /* Sales orders (55). Small quantities against freshly received stock. */
-  const soTargets = [
-    ...Array.from({ length: 8 }, () => "draft" as const),
-    ...Array.from({ length: 12 }, () => "confirmed" as const),
-    ...Array.from({ length: 8 }, () => "partial" as const),
-    ...Array.from({ length: 22 }, () => "fulfilled" as const),
-    ...Array.from({ length: 5 }, () => "cancelled" as const),
-  ];
-  const invoiceIds: string[] = [];
-  for (let i = 0; i < soTargets.length; i++) {
-    const target = soTargets[i];
-    const warehouse = pickWarehouse();
-    const lineMap = new Map<string, number>();
-    const lineCount = rng.int(1, 2);
-    while (lineMap.size < lineCount) lineMap.set(pickProduct(), rng.int(1, 8));
-    const a = actors.forBranch(warehouse);
-    const created = await deps.sales.create(
-      {
-        customerId: rng.pick(customers),
-        warehouseId: warehouse.id,
-        expectedDate: iso(businessDay(rng.int(1, 88))),
-        notes: note(100 + i),
-        lines: [...lineMap.entries()].map(([productId, quantity]) => ({ productId, quantity, unitPrice: rng.int(150, 1200) })),
-      },
-      a.seller
-    );
-    counts.salesOrders += 1;
-    if (target === "draft") continue;
-    if (target === "cancelled") {
-      await deps.sales.cancel(created.id, a.seller);
-      continue;
+      if (target === "draft") {
+        progress.tick();
+        continue;
+      }
+      if (po.status === "Draft") {
+        await deps.purchasing.submit(po.id, a.purchaser);
+        po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, include: { items: true } });
+      }
+      if (target === "submitted") {
+        progress.tick();
+        continue;
+      }
+      if (po.status === "Submitted") {
+        await deps.purchasing.approve(po.id, a.approver);
+        po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, include: { items: true } });
+      }
+      if (target === "approved") {
+        progress.tick();
+        continue;
+      }
+      if (["Approved", "Partially Received", "Overdue"].includes(po.status)) {
+        const lines = po.items.map((item, index) => {
+          if (target === "partial") {
+            const outstanding = item.quantityOrdered - item.quantityReceived;
+            const received = Math.max(1, Math.floor(outstanding / 2));
+            return { poItemId: item.id, received, accepted: received, rejected: 0, damaged: 0 };
+          }
+          const outstanding = item.quantityOrdered - item.quantityReceived;
+          const damaged = index === 0 && outstanding > 3 ? 1 : 0;
+          return { poItemId: item.id, received: outstanding, accepted: outstanding - damaged, rejected: 0, damaged };
+        });
+        const result = await deps.purchasing.receive(po.id, { lines, idempotencyKey: `demo-gr-${i}`, notes: note(i + 1) }, a.receiver);
+        if (!result.duplicate) counts.goodsReceipts += 1;
+      }
+      progress.tick();
     }
-    let confirmed = true;
-    try {
-      await deps.sales.confirm(created.id, a.seller);
-    } catch {
-      confirmed = false; // not enough available stock for this warehouse/product
+
+    /* ---------------- Sales orders ---------------- */
+    const soTargets = soTargetList(targets.salesOrders);
+    progress.start("Sales orders", soTargets.length);
+    const invoiceIds: string[] = [];
+    for (let i = 0; i < soTargets.length; i++) {
+      const target = soTargets[i];
+      step = `sales order ${i + 1}/${soTargets.length}`;
+      const warehouse = pickWarehouse();
+      const lineMap = new Map<string, number>();
+      const lineCount = Math.min(rng.int(1, 2), products.length);
+      while (lineMap.size < lineCount) lineMap.set(pickProduct(), rng.int(1, 8));
+      const customerId = rng.pick(customers);
+      const expectedDate = iso(businessDay(rng.int(1, 88)));
+      const unitPrices = [...lineMap.keys()].map(() => rng.int(150, 1200));
+      const a = actors.forBranch(warehouse);
+
+      let so = await prisma.salesOrder.findFirst({ where: { companyId: await companyOf(prisma), notes: note(100 + i) }, include: { items: true } });
+      if (!so) {
+        const created = await deps.sales.create(
+          {
+            customerId,
+            warehouseId: warehouse.id,
+            expectedDate,
+            notes: note(100 + i),
+            lines: [...lineMap.entries()].map(([productId, quantity], index) => ({ productId, quantity, unitPrice: unitPrices[index] })),
+          },
+          a.seller
+        );
+        counts.salesOrders += 1;
+        so = await prisma.salesOrder.findUniqueOrThrow({ where: { id: created.id }, include: { items: true } });
+      }
+      if (target === "draft") {
+        progress.tick();
+        continue;
+      }
+      if (target === "cancelled") {
+        if (["Draft", "Confirmed", "Partially Fulfilled"].includes(so.status)) await deps.sales.cancel(so.id, a.seller);
+        progress.tick();
+        continue;
+      }
+      if (so.status === "Draft") {
+        try {
+          await deps.sales.confirm(so.id, a.seller);
+        } catch {
+          progress.tick();
+          continue; // not enough available stock for this warehouse/product
+        }
+        so = await prisma.salesOrder.findUniqueOrThrow({ where: { id: so.id }, include: { items: true } });
+      }
+      if (target === "confirmed") {
+        progress.tick();
+        continue;
+      }
+      if (["Confirmed", "Partially Fulfilled"].includes(so.status)) {
+        const lines = so.items.map((item) => {
+          const outstanding = item.quantity - item.quantityFulfilled;
+          return { soItemId: item.id, quantity: target === "partial" ? Math.max(1, Math.floor(outstanding / 2)) : outstanding };
+        });
+        const result = await deps.sales.dispatch(so.id, { lines, idempotencyKey: `demo-sd-${i}` }, a.dispatcher);
+        if (!result.duplicate) counts.dispatches += 1;
+      }
+      // Collected for every order (also on resume) so payments cover them.
+      const invoice = await prisma.invoice.findUnique({ where: { salesOrderId: so.id }, select: { id: true } });
+      if (invoice && !invoiceIds.includes(invoice.id)) invoiceIds.push(invoice.id);
+      progress.tick();
     }
-    if (!confirmed || target === "confirmed") continue;
-    const lines = created.items.map((item) => ({
-      soItemId: item.id,
-      quantity: target === "partial" ? Math.max(1, Math.floor(item.quantity / 2)) : item.quantity,
-    }));
-    await deps.sales.dispatch(created.id, { lines, idempotencyKey: `demo-sd-${i}` }, a.dispatcher);
-    counts.dispatches += 1;
-    const invoice = await prisma.invoice.findUnique({ where: { salesOrderId: created.id }, select: { id: true } });
-    if (invoice) invoiceIds.push(invoice.id);
-  }
-  counts.invoices = invoiceIds.length;
+    counts.invoices = invoiceIds.length;
 
-  /* Payments (paid / partial / unpaid mix). paidAt is backdated a few days. */
-  for (let i = 0; i < invoiceIds.length; i++) {
-    const mode = rng.int(0, 2);
-    if (mode === 0) continue;
-    const invoice = await deps.finance.getInvoice(invoiceIds[i], actors.cashier);
-    if (invoice.balance <= 0) continue;
-    const amount = mode === 2 ? invoice.balance : Math.max(1, Math.floor(invoice.balance / 2));
-    await deps.finance.recordPayment(
-      invoiceIds[i],
-      { amount, method: rng.pick(PAYMENT_METHODS), reference: `DEMO-PAY-${i + 1}`, paidAt: iso(businessDay(rng.int(0, 20))), idempotencyKey: `demo-pay-${i}` },
-      actors.cashier
-    );
-    counts.payments += 1;
-  }
-
-  /* Transfers (8): submitted / approved / in transit / received in rotation.
-     Source stock comes from the receipts above; a failed dispatch (no stock)
-     simply leaves that transfer approved. */
-  for (let i = 0; i < TARGETS.transfers; i++) {
-    const from = warehouses[i % warehouses.length];
-    const to = warehouses[(i + 1) % warehouses.length];
-    if (from.id === to.id) continue;
-    const fromActors = actors.forBranch(from);
-    const toActors = actors.forBranch(to);
-    const created = await deps.transfers.create(
-      { fromWarehouseId: from.id, toWarehouseId: to.id, notes: note(200 + i), lines: [{ productId: pickProduct(), quantity: rng.int(1, 5) }] },
-      fromActors.stockUser
-    );
-    counts.transfers += 1;
-    const phase = i % 4;
-    if (phase === 0) continue;
-    try {
-      await deps.transfers.approve(created.id, actors.forBranch(from).approver.id === fromActors.stockUser.id ? toActors.approver : fromActors.approver);
-    } catch {
-      continue;
+    /* ---------------- Payments ---------------- */
+    progress.start("Payments", invoiceIds.length);
+    for (let i = 0; i < invoiceIds.length; i++) {
+      step = `payment ${i + 1}/${invoiceIds.length}`;
+      // Drawn before any early exit so a resumed run consumes the same sequence.
+      const mode = rng.int(0, 2);
+      const method = rng.pick(PAYMENT_METHODS);
+      const paidDaysAgo = rng.int(0, 20);
+      const existing = await prisma.payment.findUnique({ where: { idempotencyKey: `demo-pay-${i}` } });
+      if (mode === 0 || existing) {
+        progress.tick();
+        continue;
+      }
+      const invoice = await deps.finance.getInvoice(invoiceIds[i], actors.cashier);
+      if (invoice.balance > 0) {
+        const amount = mode === 2 ? invoice.balance : Math.max(1, Math.floor(invoice.balance / 2));
+        await deps.finance.recordPayment(
+          invoiceIds[i],
+          { amount, method, reference: `DEMO-PAY-${i + 1}`, paidAt: iso(businessDay(paidDaysAgo)), idempotencyKey: `demo-pay-${i}` },
+          actors.cashier
+        );
+        counts.payments += 1;
+      }
+      progress.tick();
     }
-    if (phase === 1) continue;
-    try {
-      await deps.transfers.dispatch(created.id, { idempotencyKey: `demo-trf-dispatch-${i}` }, fromActors.stockUser);
-    } catch {
-      continue; // no source stock for that product here
+
+    /* ---------------- Transfers ---------------- */
+    progress.start("Transfers", targets.transfers);
+    for (let i = 0; i < targets.transfers; i++) {
+      step = `transfer ${i + 1}/${targets.transfers}`;
+      const from = warehouses[i % warehouses.length];
+      const to = warehouses[(i + 1) % warehouses.length];
+      const productId = pickProduct();
+      const quantity = rng.int(1, 5);
+      if (from.id === to.id) {
+        progress.tick();
+        continue;
+      }
+      const fromActors = actors.forBranch(from);
+      const toActors = actors.forBranch(to);
+      let transfer = await prisma.transfer.findFirst({ where: { companyId: await companyOf(prisma), notes: note(200 + i) }, include: { items: true } });
+      if (!transfer) {
+        const created = await deps.transfers.create(
+          { fromWarehouseId: from.id, toWarehouseId: to.id, notes: note(200 + i), lines: [{ productId, quantity }] },
+          fromActors.stockUser
+        );
+        counts.transfers += 1;
+        transfer = await prisma.transfer.findUniqueOrThrow({ where: { id: created.id }, include: { items: true } });
+      }
+      const phase = i % 4;
+      if (phase === 0) {
+        progress.tick();
+        continue;
+      }
+      if (transfer.status === "Submitted") {
+        try {
+          const approver = fromActors.approver.id === fromActors.stockUser.id ? toActors.approver : fromActors.approver;
+          await deps.transfers.approve(transfer.id, approver);
+          transfer = await prisma.transfer.findUniqueOrThrow({ where: { id: transfer.id }, include: { items: true } });
+        } catch {
+          progress.tick();
+          continue;
+        }
+      }
+      if (phase === 1) {
+        progress.tick();
+        continue;
+      }
+      if (transfer.status === "Approved") {
+        try {
+          await deps.transfers.dispatch(transfer.id, { idempotencyKey: `demo-trf-dispatch-${i}` }, fromActors.stockUser);
+          transfer = await prisma.transfer.findUniqueOrThrow({ where: { id: transfer.id }, include: { items: true } });
+        } catch {
+          progress.tick();
+          continue; // no source stock for that product here
+        }
+      }
+      if (phase === 2) {
+        progress.tick();
+        continue;
+      }
+      if (["In Transit", "Partially Received"].includes(transfer.status)) {
+        await deps.transfers.receive(
+          transfer.id,
+          { lines: transfer.items.map((item) => ({ transferItemId: item.id, quantity: item.quantityRequested - item.quantityReceived })), idempotencyKey: `demo-trf-receive-${i}` },
+          toActors.receiver
+        );
+      }
+      progress.tick();
     }
-    if (phase === 2) continue;
-    await deps.transfers.receive(
-      created.id,
-      { lines: created.items.map((item) => ({ transferItemId: item.id, quantity: item.requested })), idempotencyKey: `demo-trf-receive-${i}` },
-      toActors.receiver
-    );
-  }
 
-  /* Stock counts (3): two clean, one with a one-unit variance. */
-  for (let i = 0; i < TARGETS.stockCounts; i++) {
-    const warehouse = warehouses[i % warehouses.length];
-    const a = actors.forBranch(warehouse);
-    const created = await deps.counts.create({ warehouseId: warehouse.id, notes: note(300 + i) }, a.stockUser);
-    counts.stockCounts += 1;
-    const sheet = await deps.counts.get(created.id, a.stockUser);
-    const lines = sheet.items.map((item, idx) => ({
-      itemId: item.id,
-      countedQuantity: i === 2 && idx === 0 ? Math.max(0, item.system - 1) : item.system,
-    }));
-    await deps.counts.saveLines(created.id, { lines }, a.stockUser);
-    await deps.counts.approve(created.id, a.stockUser);
-    if (i < 2) await deps.counts.post(created.id, { idempotencyKey: `demo-post-${i}` }, a.stockUser);
-  }
+    /* ---------------- Stock counts ---------------- */
+    progress.start("Stock counts", targets.stockCounts);
+    for (let i = 0; i < targets.stockCounts; i++) {
+      step = `stock count ${i + 1}/${targets.stockCounts}`;
+      const warehouse = warehouses[i % warehouses.length];
+      const a = actors.forBranch(warehouse);
+      let count = await prisma.stockCount.findFirst({ where: { companyId: await companyOf(prisma), notes: note(300 + i) }, include: { items: true } });
+      if (!count) {
+        const created = await deps.counts.create({ warehouseId: warehouse.id, notes: note(300 + i) }, a.stockUser);
+        count = await prisma.stockCount.findUniqueOrThrow({ where: { id: created.id }, include: { items: true } });
+        counts.stockCounts += 1;
+      }
+      if (count.status === "Counting" || count.status === "Submitted") {
+        const lines = count.items.map((item, index) => ({
+          itemId: item.id,
+          countedQuantity: i === 2 && index === 0 ? Math.max(0, item.systemQuantity - 1) : item.systemQuantity,
+        }));
+        if (lines.length > 0) await deps.counts.saveLines(count.id, { lines }, a.stockUser);
+        await deps.counts.approve(count.id, a.stockUser);
+        count = await prisma.stockCount.findUniqueOrThrow({ where: { id: count.id }, include: { items: true } });
+      }
+      if (i < 2 && count.status === "Approved") {
+        await deps.counts.post(count.id, { idempotencyKey: `demo-post-${i}` }, a.stockUser);
+      }
+      progress.tick();
+    }
 
-  /* A few adjustments (increases only, so balances never go negative here). */
-  for (let i = 0; i < TARGETS.adjustments; i++) {
-    const warehouse = pickWarehouse();
-    await deps.inventory.adjust(
-      {
-        productId: pickProduct(),
-        warehouseId: warehouse.id,
-        type: "increase",
-        quantity: rng.int(2, 9),
-        reason: "Demo data adjustment for cycle count",
-        reference: `DEMO-ADJ-${i + 1}`,
-        idempotencyKey: `demo-adj-${i}`,
-      },
-      actors.forBranch(warehouse).stockUser
-    );
-    counts.adjustments += 1;
+    /* ---------------- Adjustments ---------------- */
+    progress.start("Adjustments", targets.adjustments);
+    for (let i = 0; i < targets.adjustments; i++) {
+      step = `adjustment ${i + 1}/${targets.adjustments}`;
+      const warehouse = pickWarehouse();
+      const productId = pickProduct();
+      const quantity = rng.int(2, 9);
+      const result = await deps.inventory.adjust(
+        {
+          productId,
+          warehouseId: warehouse.id,
+          type: "increase",
+          quantity,
+          reason: "Demo data adjustment for cycle count",
+          reference: `DEMO-ADJ-${i + 1}`,
+          idempotencyKey: `demo-adj-${i}`,
+        },
+        actors.forBranch(warehouse).stockUser
+      );
+      if (!result.duplicate) counts.adjustments += 1;
+      progress.tick();
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Failed at ${step}: ${message}`);
   }
+}
+
+/** The single company of this deployment (cached per process). */
+let cachedCompanyId: string | undefined;
+async function companyOf(prisma: PrismaService): Promise<string> {
+  if (!cachedCompanyId) {
+    const company = await prisma.company.findFirst({ select: { id: true }, orderBy: { createdAt: "asc" } });
+    if (!company) throw new Error("no company found in this database");
+    cachedCompanyId = company.id;
+  }
+  return cachedCompanyId;
 }
 
 /* ------------------------------------------------------------------ */
@@ -638,8 +815,9 @@ async function runFlows(
 
 export async function runDemoData(
   prisma: PrismaService,
-  options: { apply: boolean; allowRerun?: boolean }
+  options: { apply: boolean; allowRerun?: boolean; targets?: Partial<DemoTargets> }
 ): Promise<DemoDataResult> {
+  const targets = targetsWith(options.targets);
   const inspection = await inspect(prisma);
   const notes = [
     "dispatches, receipts, invoices and movements are dated by the real flows (today); only expected and paid dates are backdated",
@@ -664,27 +842,34 @@ export async function runDemoData(
     };
   }
   if (inspection.warehouses.length < 2) problems.push("at least two active warehouses are needed for transfers");
-  if (inspection.demoTaggedPOs > 0 && !alreadyApplied) {
+  if (inspection.demoTaggedPOs > 0 && !alreadyApplied && !options.allowRerun) {
     problems.push(
-      `found ${inspection.demoTaggedPOs} existing "${DEMO_TAG}" purchase orders without a completion marker (a previous apply may have stopped part-way); refusing to duplicate them`
+      `found ${inspection.demoTaggedPOs} existing "${DEMO_TAG}" purchase orders without a completion marker (an earlier apply stopped part-way); pass --allow-rerun to resume without duplicating them`
     );
   }
   if (alreadyApplied && !options.allowRerun) {
     problems.push("demo data was already applied (marker demo.data.version exists); pass --allow-rerun to run again");
   }
 
-  const mastersPlan = plannedMasters(inspection);
+  const mastersPlan: DemoCounts = {
+    ...emptyCounts(),
+    categories: Math.max(0, targets.categories - inspection.categoryCount),
+    units: Math.max(0, 5 - inspection.unitCount),
+    products: Math.max(0, targets.products - inspection.productCount),
+    suppliers: Math.max(0, targets.suppliers - inspection.supplierCount),
+    customers: Math.max(0, targets.customers - inspection.customerCount),
+  };
   const planned: DemoCounts = {
     ...mastersPlan,
-    purchaseOrders: alreadyApplied ? 0 : TARGETS.purchaseOrders,
-    goodsReceipts: alreadyApplied ? 0 : 24,
-    salesOrders: alreadyApplied ? 0 : TARGETS.salesOrders,
-    dispatches: alreadyApplied ? 0 : 34,
-    invoices: alreadyApplied ? 0 : 34,
-    payments: alreadyApplied ? 0 : 28,
-    transfers: alreadyApplied ? 0 : TARGETS.transfers,
-    stockCounts: alreadyApplied ? 0 : TARGETS.stockCounts,
-    adjustments: alreadyApplied ? 0 : TARGETS.adjustments,
+    purchaseOrders: alreadyApplied ? 0 : targets.purchaseOrders,
+    goodsReceipts: alreadyApplied ? 0 : Math.round(targets.purchaseOrders * 0.75),
+    salesOrders: alreadyApplied ? 0 : targets.salesOrders,
+    dispatches: alreadyApplied ? 0 : Math.round(targets.salesOrders * 0.6),
+    invoices: alreadyApplied ? 0 : Math.round(targets.salesOrders * 0.6),
+    payments: alreadyApplied ? 0 : Math.round(targets.salesOrders * 0.5),
+    transfers: alreadyApplied ? 0 : targets.transfers,
+    stockCounts: alreadyApplied ? 0 : targets.stockCounts,
+    adjustments: alreadyApplied ? 0 : targets.adjustments,
   };
 
   if (!options.apply || problems.length > 0) {
@@ -704,8 +889,8 @@ export async function runDemoData(
   };
 
   const counts = emptyCounts();
-  const createdMasters = await ensureMasters(prisma, companyId, mastersPlan);
-  Object.assign(counts, createdMasters);
+  console.log("Creating master data (categories, units, products, suppliers, customers)…");
+  Object.assign(counts, await ensureMasters(prisma, companyId, mastersPlan));
 
   const productIds = (await prisma.product.findMany({ where: { companyId, status: "Active" }, select: { id: true, sku: true }, orderBy: { sku: "asc" } }))
     .filter((p) => p.sku.startsWith("DEMO-SKU-"))
@@ -717,9 +902,8 @@ export async function runDemoData(
     .filter((c) => c.code.startsWith("DEMO-CUS-"))
     .map((c) => c.id);
 
-  if (!alreadyApplied) {
-    await runFlows(prisma, deps, actorsResult, { productIds, supplierIds, customerIds, warehouses: inspection.warehouses }, rng, counts);
-  }
+  console.log("Creating documents through the application services…");
+  await runFlows(prisma, deps, actorsResult, { productIds, supplierIds, customerIds, warehouses: inspection.warehouses }, rng, counts, targets);
 
   const markerValue = { version: DEMO_VERSION, appliedAt: new Date().toISOString(), counts: { ...counts } };
   await prisma.companySetting.upsert({
@@ -734,6 +918,14 @@ export async function runDemoData(
 /* ------------------------------------------------------------------ */
 /* CLI                                                                 */
 /* ------------------------------------------------------------------ */
+
+/** The script's client: same schema, but generous transaction limits. */
+export function buildDemoClient(connectionString: string): PrismaService {
+  return new PrismaClient({
+    adapter: new PrismaPg({ connectionString }),
+    transactionOptions: TX_OPTIONS,
+  }) as unknown as PrismaService;
+}
 
 async function ask(question: string): Promise<string> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -782,8 +974,7 @@ async function main(): Promise<void> {
   const supplied = argument("--confirm-database-name") ?? (await ask(`Type the database name (${expected}) to continue: `));
   if (supplied !== expected) throw new Error("Database name confirmation did not match; no change was made");
 
-  process.env.DATABASE_URL = connectionString;
-  const prisma = new PrismaService();
+  const prisma = buildDemoClient(connectionString);
   try {
     // Inspect first so a refused apply never reaches the backup prompt.
     const preview = await runDemoData(prisma, { apply: false, allowRerun });
@@ -804,9 +995,18 @@ async function main(): Promise<void> {
     const answer = await ask('Type "backup-taken" to continue: ');
     if (answer !== "backup-taken") throw new Error('Confirmation not given; type "backup-taken" after taking a backup');
 
-    const result = await runDemoData(prisma, { apply: true, allowRerun });
-    console.log("Creating demo data through the application services…");
-    printCounts("Created:", result.counts);
+    const started = Date.now();
+    try {
+      const result = await runDemoData(prisma, { apply: true, allowRerun });
+      printCounts("Created:", result.counts);
+      console.log(`Done in ${Math.round((Date.now() - started) / 1000)}s.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`\nThe run stopped: ${message}`);
+      console.error("Nothing was deleted or overwritten. To resume exactly where it stopped, run:");
+      console.error(`  npm run demo:data -- --confirm --apply --allow-rerun${argv.includes("--confirm-database-name") ? ` --confirm-database-name ${expected}` : ""}`);
+      throw error;
+    }
   } finally {
     await prisma.$disconnect();
   }
