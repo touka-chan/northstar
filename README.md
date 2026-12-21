@@ -7,6 +7,15 @@ timestamps. This is a portfolio project built against a written SRS, not a produ
 > **Demo / portfolio project.** Every record is synthetic sample data. It is **not
 > meant for real business use**.
 
+## Live demo
+
+- Web app: https://northstar.lancebradly00.workers.dev
+- Demo login (read-only, synthetic data): `demo@northstar.ph` / `<DEMO_PASSWORD>`
+- The API runs on a free host that sleeps when idle, so the first request can take
+  up to a minute. If sign-in shows an error, wait a moment and try again.
+- The demo account is read-only: it can browse inventory, purchasing, sales and
+  finance data but cannot change anything, and cannot see administration screens.
+
 ## What exists today
 
 Screens are verified against the code in `apps/web` (`src/lib/modules.ts`,
@@ -15,11 +24,11 @@ controllers in `apps/api/src`.
 
 | Area | Screens / API |
 |---|---|
-| Overview | Dashboard |
+| Overview | Dashboard (sample UI with synthetic figures, no API) |
 | Inventory | Stock balances, adjustments, stock counts, inter-warehouse transfers |
 | Procurement | Purchase orders, goods receipts |
 | Sales | Quotations, sales orders, invoices |
-| Finance | Payments, expenses |
+| Finance | Invoices and payments (API); expenses are sample UI without an API |
 | Master data | Products, categories, units of measure, suppliers, customers, employees |
 | Organization | Branches and warehouses (create/edit/deactivate, scoped to your branches) |
 | Administration | Users & roles, settings, audit log |
