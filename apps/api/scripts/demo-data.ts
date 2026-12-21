@@ -1,5 +1,5 @@
 /**
- * Additive demo-data generator for the public portfolio demo.
+ * Additive demo-data generator for the public demo.
  *
  * Default mode is a DRY RUN: it never writes and prints exactly what an apply
  * would create. Nothing is written without BOTH --confirm and --apply (plus

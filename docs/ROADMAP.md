@@ -1,8 +1,9 @@
 # Roadmap and Status
 
 Status against the SRS, `backlog.md` and `docs/SRS-addendum.md`, verified
-against the code on `master`. This is a **portfolio project**, not for real
-business use. Detail on each area lives in `docs/PROJECT-OVERVIEW.md`.
+against the code on `master`. This is a working demo build with sample company
+data, not a production system. Detail on each area lives in
+`docs/PROJECT-OVERVIEW.md`.
 
 ## Where we stand
 
@@ -20,7 +21,7 @@ business use. Detail on each area lives in `docs/PROJECT-OVERVIEW.md`.
 | Quotations | Done (basic) | Create/status only; no conversion to sales order |
 | Reports | Partial | Sales, inventory, purchasing, products |
 | Approvals | Partial | PO submit/approve/reject + inbox; no configurable approval rules |
-| Notifications / email | Missing | No delivery; bell is demo UI |
+| Notifications / email | Missing | No delivery; bell is sample UI |
 | Tax / costing / valuation | Missing | No tax codes, no unit cost on movements, no valuation |
 
 Open SRS/backlog items by dependency (see `backlog.md` for IDs): costing and
@@ -31,22 +32,22 @@ rules (BL-011), attachments (BL-013), MFA (BL-014), and the rest of the
 
 ## What is next, in priority order
 
-1. **Read-only demo account** so visitors can log in safely.
-   A seeded account whose role only grants read permissions, so anyone can
-   explore the deployed demo without changing data or approving documents.
-2. **Realistic demo data and screenshots.**
-   A richer, coherent seed across all branches (orders, receipts, transfers,
-   counts, payments) and refreshed screenshots in `docs/screenshots/`.
-3. **Invoice lines with VAT 12%** (configurable tax codes), **weighted-average
-   unit cost** and **payment allocation** (credit notes optional).
-   This unlocks valuation, tax-aware invoices and multi-invoice payments -
-   the biggest functional gaps in Finance/Inventory today.
+Done: the read-only demo account, the richer demo data and the demo UI polish.
+Next:
+
+1. **VAT/tax codes with invoice lines.** Configurable tax codes and invoice
+   lines so totals split into VATable, exempt and zero-rated amounts (the exact
+   rules are pending accountant validation).
+2. **Weighted-average unit cost.** Stock movements store unit and extended
+   cost, and the valuation report reconciles to the balances.
+3. **Payment allocation.** One payment allocated across several invoices;
+   credit notes optional.
 
 ## Explicitly out of scope for now
 
 Email provider, monitoring/alerts, load testing, period close, aging reports,
 automated migrations in deploy, and a full accounting ledger. These are known
-gaps, deliberately deferred for a portfolio project.
+gaps, deliberately deferred for now.
 
 ## Known limitations / borderline items
 
@@ -62,7 +63,7 @@ gaps, deliberately deferred for a portfolio project.
   provider); admins reset passwords with the scripts.
 - Migrations are applied manually by the owner before deploying the API; the
   deploy pipeline does not run them.
-- Expenses, the dashboard and the notifications bell are demo UI without an
+- Expenses, the dashboard and the notifications bell are sample UI without an
   API.
 - Quotations have no stock effect and do not convert to sales orders.
 - Warehouse codes are globally unique while branch codes are unique per

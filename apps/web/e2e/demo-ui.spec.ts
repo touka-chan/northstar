@@ -90,6 +90,18 @@ test.describe("Demo UI is read-only (bearer mode)", () => {
     await page.getByRole("button", { name: "Account menu" }).waitFor({ timeout: 30_000 });
   });
 
+  test("a 429 shows the friendly too-many-attempts message", async ({ page }) => {
+    await page.route("**/api/auth/login", (route) =>
+      route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ message: "ThrottlerException: Too Many Requests" }) })
+    );
+    await page.goto("/login");
+    await page.fill("#login-email", ADMIN.email);
+    await page.fill("#login-password", ADMIN.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByText("Too many attempts. Please wait a minute and try again.")).toBeVisible();
+    await expect(page.getByText("Wrong email or password")).toHaveCount(0);
+  });
+
   test("demo viewer: role label, read-only lists and no write actions", async ({ page }) => {
     await loginAs(page, { email: demoViewerEmail(), password: ADMIN.password });
 

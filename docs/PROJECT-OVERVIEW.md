@@ -5,10 +5,14 @@ the code on `master`; when something could not be verified it says so.
 
 ## 1. Purpose and scope
 
-Northstar ERP is a portfolio project: a multi-branch distribution ERP built
-against a comprehensive SRS (`Northstar_ERP_Comprehensive_SRS.docx`) for a
-simulated Philippine client, Northstar Trading Corporation. It is **not for
-real business use**; all data is synthetic demo data.
+Northstar ERP is a multi-branch inventory, purchasing and sales system for
+distribution companies in the Philippines, built against a comprehensive SRS
+(`Northstar_ERP_Comprehensive_SRS.docx`). This is a working demo build running
+on sample company data for the fictional Northstar Trading Corporation: the
+workflows run end to end, but it is not production-ready. Not built yet:
+tax/VAT, unit costing and valuation, an accounting ledger and period close,
+email delivery and configurable approval rules; expenses and the dashboard are
+sample UI without an API.
 
 - Currency PHP, timestamps stored UTC and displayed in Asia/Manila.
 - Modular monolith: one Next.js web app, one NestJS API, one PostgreSQL database.
