@@ -15,7 +15,9 @@ export default function OverviewPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <Greeting />
-          <p className="mt-1 text-[12.5px] font-medium text-ink-3">Last updated 30 sec ago</p>
+          <p className="mt-1 text-[12.5px] font-medium text-ink-3">
+            Sample data · the figures below are illustrative, not live
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <DateRangeChip />

@@ -7,6 +7,8 @@ import { MODULE_BY_PATH } from "@/lib/modules";
 import { ApiError } from "@/lib/api";
 import { inventoryApi, type ApiBalance, type ApiMovement } from "@/lib/inventory-api";
 import { useSession } from "@/components/session-provider";
+import { useScope } from "@/components/scope-provider";
+import { branchCodePrefix } from "@/lib/scope";
 import { RecordForm } from "@/components/module/record-form";
 import { RecordMissing } from "@/components/module/record-missing";
 import { NoPermission } from "@/components/module/no-permission";
@@ -59,6 +61,7 @@ function useBalances() {
 export function ApiInventoryPage() {
   const data = useBalances();
   const { can } = useSession();
+  const { branch } = useScope();
   const [query, setQuery] = useState("");
   const [warehouse, setWarehouse] = useState("");
   const [status, setStatus] = useState("");
@@ -68,17 +71,24 @@ export function ApiInventoryPage() {
     [data.balances]
   );
 
+  // The sidebar branch selector applies here: a company-wide user sees every
+  // branch from the API, so the selection narrows the list by warehouse code.
+  const scoped = useMemo(
+    () => (branch === "all" ? data.balances : data.balances.filter((entry) => branchCodePrefix(entry.warehouse.code) === branch)),
+    [data.balances, branch]
+  );
+
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return data.balances.filter(
+    return scoped.filter(
       (entry) =>
         (!warehouse || entry.warehouse.code === warehouse) &&
         (!status || entry.status === status) &&
         (!needle || `${entry.product.sku} ${entry.product.name}`.toLowerCase().includes(needle))
     );
-  }, [data.balances, query, warehouse, status]);
+  }, [scoped, query, warehouse, status]);
 
-  const totals = data.balances.reduce(
+  const totals = scoped.reduce(
     (sum, entry) => ({
       onHand: sum.onHand + entry.onHand,
       reserved: sum.reserved + entry.reserved,
@@ -86,7 +96,7 @@ export function ApiInventoryPage() {
     }),
     { onHand: 0, reserved: 0, available: 0 }
   );
-  const attention = data.balances.filter((entry) => entry.status !== "In Stock").length;
+  const attention = scoped.filter((entry) => entry.status !== "In Stock").length;
 
   return (
     <main id="main" className="flex flex-col gap-4">
