@@ -129,7 +129,7 @@ export class PostReceiptDto {
   notes?: string;
 }
 
-export class ReceiptQueryDto {
+export class ReceiptQueryDto extends BranchFilterDto {
   @IsOptional()
   @IsString()
   warehouse?: string;

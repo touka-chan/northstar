@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
+import { resolveBranchFilter } from "../common/branch-filter";
 import { withNumberRetry } from "../common/document-number";
 import { nextDocumentNumber } from "../common/document-sequence";
 import { assertActive } from "../common/active";
@@ -47,11 +48,13 @@ export class CountsService {
     private readonly scope: BranchScopeService
   ) {}
 
-  async list(actor: AuthUser) {
+  async list(actor: AuthUser, branch?: string) {
     const companyWide = await this.scope.isCompanyWide(actor.companyId, actor.branchIds);
+    // Optional branch narrowing on the warehouse's branch (never widens scope).
+    const branchId = await resolveBranchFilter(this.prisma, this.scope, actor, branch);
     const where: Prisma.StockCountWhereInput = {
       companyId: actor.companyId,
-      ...(companyWide ? {} : { warehouse: { branchId: { in: actor.branchIds } } }),
+      ...(branchId ? { warehouse: { branchId } } : companyWide ? {} : { warehouse: { branchId: { in: actor.branchIds } } }),
     };
     const counts = await this.prisma.stockCount.findMany({
       where,

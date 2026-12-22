@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
+import { resolveBranchFilter } from "../common/branch-filter";
 import { assertActive } from "../common/active";
 import { withNumberRetry } from "../common/document-number";
 import { nextDocumentNumber } from "../common/document-sequence";
@@ -44,9 +45,11 @@ export class QuotationsService {
 
   async list(query: QuotationQueryDto, actor: AuthUser) {
     const companyWide = await this.scope.isCompanyWide(actor.companyId, actor.branchIds);
+    // Optional branch narrowing on the quotation's branch (never widens scope).
+    const branchId = await resolveBranchFilter(this.prisma, this.scope, actor, query.branch);
     const where: Prisma.QuotationWhereInput = {
       companyId: actor.companyId,
-      ...(companyWide ? {} : { branchId: { in: actor.branchIds } }),
+      ...(branchId ? { branchId } : companyWide ? {} : { branchId: { in: actor.branchIds } }),
     };
     if (query.status) where.status = query.status;
     if (query.customerId) where.customerId = query.customerId;

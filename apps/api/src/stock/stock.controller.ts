@@ -4,6 +4,7 @@ import { CountsService } from "./counts.service";
 import { RequirePermissions } from "../common/decorators/require-permissions.decorator";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import type { AuthUser } from "../common/auth-user";
+import { BranchFilterDto } from "../common/dto/branch-filter.dto";
 import {
   CreateCountDto,
   CreateTransferDto,
@@ -60,8 +61,8 @@ export class CountsController {
 
   @Get()
   @RequirePermissions("stock_count.read")
-  list(@CurrentUser() actor: AuthUser) {
-    return this.counts.list(actor);
+  list(@CurrentUser() actor: AuthUser, @Query() query: BranchFilterDto) {
+    return this.counts.list(actor, query.branch);
   }
 
   @Get(":id")
