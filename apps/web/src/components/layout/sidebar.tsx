@@ -247,6 +247,9 @@ export function Sidebar({ drawerOpen, onDrawerClose }: SidebarProps) {
         </div>
 
         {/* Navigation */}
+        <p className="px-4 pb-2 text-[10.5px] font-medium leading-snug text-ink-4">
+          The branch filter applies to Inventory and sample screens; other lists follow your branch access.
+        </p>
         <nav aria-label="Modules" className="no-scrollbar flex-1 overflow-y-auto px-3 pb-4">
           <ul className="flex flex-col gap-1">
             {mainLeaves.map((leaf) => renderLeaf(leaf, false))}

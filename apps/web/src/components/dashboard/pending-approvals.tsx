@@ -30,6 +30,9 @@ export function PendingApprovals({ className }: { className?: string }) {
     setAnnounce(`${doc} approved. ${pendingCount - 1} approvals remaining.`);
   }
 
+  // Without approval.read the sample figures would look live but mean nothing.
+  if (!mayOpen) return null;
+
   return (
     <article className={cn("card p-5", className)}>
       <div className="flex items-center justify-between gap-3">

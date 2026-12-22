@@ -284,6 +284,29 @@ test.describe("Demo UI is read-only (bearer mode)", () => {
     }
   });
 
+  test("the branch selector filters Inventory and All restores every row", async ({ page }) => {
+    await loginAs(page, ADMIN);
+    await page.goto("/inventory");
+    await expect(page.locator("main table tbody tr").first()).toBeVisible();
+    const allRows = await page.locator("main table tbody tr").count();
+
+    const trigger = page.getByRole("button", { name: /Branch context/ });
+    await trigger.click();
+    await page.locator('[role="option"]').filter({ hasText: "MNL" }).first().click();
+
+    await expect
+      .poll(async () => page.locator("main table tbody tr").count(), { timeout: 15_000 })
+      .toBeLessThan(allRows);
+    const mnlRows = await page.locator("main table tbody tr").count();
+    expect(mnlRows).toBeGreaterThan(0);
+    const rowTexts = await page.locator("main table tbody tr").evaluateAll((rows) => rows.map((row) => row.textContent ?? ""));
+    expect(rowTexts.every((text) => text.includes("MNL"))).toBe(true);
+
+    await trigger.click();
+    await page.locator('[role="option"]').filter({ hasText: "ALL" }).first().click();
+    await expect.poll(async () => page.locator("main table tbody tr").count(), { timeout: 15_000 }).toBe(allRows);
+  });
+
   test("regression: an admin still sees and can open the write actions", async ({ page }) => {
     await loginAs(page, ADMIN);
 
