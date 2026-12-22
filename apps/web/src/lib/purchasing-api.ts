@@ -1,4 +1,5 @@
 import { apiFetch } from "./api";
+import { withBranch } from "./branch-query";
 
 export interface ApiPoItem {
   id: string;
@@ -94,7 +95,8 @@ export interface ApiGoodsReceiptDetail {
 }
 
 export const purchasingApi = {
-  orders: (token: string) => apiFetch<ApiPoList>("/purchase-orders?pageSize=100", { token }),
+  orders: (token: string, branch?: string) =>
+    apiFetch<ApiPoList>(withBranch("/purchase-orders?pageSize=100", branch), { token }),
   receipts: (token: string) => apiFetch<ApiReceiptList>("/goods-receipts?pageSize=100", { token }),
   receipt: (token: string, id: string) => apiFetch<ApiGoodsReceiptDetail>(`/goods-receipts/${id}`, { token }),
   createOrder: (

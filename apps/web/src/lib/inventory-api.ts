@@ -1,4 +1,5 @@
 import { apiFetch } from "./api";
+import { withBranch } from "./branch-query";
 
 export interface ApiBalance {
   id: string;
@@ -60,8 +61,8 @@ export interface AdjustmentResult {
 }
 
 export const inventoryApi = {
-  balances: (token: string) =>
-    apiFetch<ApiBalanceList>("/inventory/balances?pageSize=100", { token }),
+  balances: (token: string, branch?: string) =>
+    apiFetch<ApiBalanceList>(withBranch("/inventory/balances?pageSize=100", branch), { token }),
   movements: (
     token: string,
     params: { productId?: string; warehouse?: string; type?: string } = {}

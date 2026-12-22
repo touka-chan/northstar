@@ -8,7 +8,6 @@ import { ApiError } from "@/lib/api";
 import { inventoryApi, type ApiBalance, type ApiMovement } from "@/lib/inventory-api";
 import { useSession } from "@/components/session-provider";
 import { useScope } from "@/components/scope-provider";
-import { branchCodePrefix } from "@/lib/scope";
 import { RecordForm } from "@/components/module/record-form";
 import { RecordMissing } from "@/components/module/record-missing";
 import { NoPermission } from "@/components/module/no-permission";
@@ -24,6 +23,7 @@ const INVENTORY_MODULE = MODULE_BY_PATH.get("inventory")!;
 
 function useBalances() {
   const { apiUser, token } = useSession();
+  const { branch } = useScope();
   const apiMode = Boolean(apiUser && token);
   const [balances, setBalances] = useState<ApiBalance[]>([]);
   const [loading, setLoading] = useState(false);
@@ -36,7 +36,7 @@ function useBalances() {
     setLoading(true);
     setError(null);
     inventoryApi
-      .balances(token)
+      .balances(token, branch)
       .then((data) => {
         if (!cancelled) setBalances(data.items);
       })
@@ -49,7 +49,9 @@ function useBalances() {
     return () => {
       cancelled = true;
     };
-  }, [apiMode, token, version]);
+    // `branch` is a dependency: switching the selector re-fetches, so stale
+    // rows from the previous branch are never shown.
+  }, [apiMode, token, version, branch]);
 
   return { apiMode, token, balances, loading, error, reload: () => setVersion((current) => current + 1) };
 }
@@ -61,7 +63,6 @@ function useBalances() {
 export function ApiInventoryPage() {
   const data = useBalances();
   const { can } = useSession();
-  const { branch } = useScope();
   const [query, setQuery] = useState("");
   const [warehouse, setWarehouse] = useState("");
   const [status, setStatus] = useState("");
@@ -71,24 +72,19 @@ export function ApiInventoryPage() {
     [data.balances]
   );
 
-  // The sidebar branch selector applies here: a company-wide user sees every
-  // branch from the API, so the selection narrows the list by warehouse code.
-  const scoped = useMemo(
-    () => (branch === "all" ? data.balances : data.balances.filter((entry) => branchCodePrefix(entry.warehouse.code) === branch)),
-    [data.balances, branch]
-  );
-
+  // The API narrows by the selected branch (the hook re-fetches on change),
+  // so the KPIs and counts below come from the already-filtered result.
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return scoped.filter(
+    return data.balances.filter(
       (entry) =>
         (!warehouse || entry.warehouse.code === warehouse) &&
         (!status || entry.status === status) &&
         (!needle || `${entry.product.sku} ${entry.product.name}`.toLowerCase().includes(needle))
     );
-  }, [scoped, query, warehouse, status]);
+  }, [data.balances, query, warehouse, status]);
 
-  const totals = scoped.reduce(
+  const totals = data.balances.reduce(
     (sum, entry) => ({
       onHand: sum.onHand + entry.onHand,
       reserved: sum.reserved + entry.reserved,
@@ -96,7 +92,7 @@ export function ApiInventoryPage() {
     }),
     { onHand: 0, reserved: 0, available: 0 }
   );
-  const attention = scoped.filter((entry) => entry.status !== "In Stock").length;
+  const attention = data.balances.filter((entry) => entry.status !== "In Stock").length;
 
   return (
     <main id="main" className="flex flex-col gap-4">

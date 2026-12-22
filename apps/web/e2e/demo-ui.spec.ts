@@ -286,30 +286,51 @@ test.describe("Demo UI is read-only (bearer mode)", () => {
     }
   });
 
-  test("the branch selector filters Inventory and All restores every row", async ({ page }) => {
+  test("the branch selector filters the API lists, carries branch= and All restores them", async ({ page }) => {
     await loginAs(page, ADMIN);
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/api/")) requests.push(request.url());
+    });
+
+    for (const route of ["/inventory", "/purchase-orders", "/sales-orders", "/invoices"]) {
+      await page.goto(route);
+      // Wait until the rows are loaded and stable before capturing the All count.
+      await expect.poll(async () => page.locator("main table tbody tr").count(), { timeout: 20_000 }).toBeGreaterThan(0);
+      await page.waitForTimeout(500);
+      const allRows = await page.locator("main table tbody tr").count();
+      expect(allRows).toBeGreaterThan(0);
+
+      const trigger = page.getByRole("button", { name: /Branch context/ });
+      await trigger.click();
+      await page.locator('[role="option"]').filter({ hasText: "MNL" }).first().click();
+
+      await expect
+        .poll(async () => page.locator("main table tbody tr").count(), { timeout: 20_000 })
+        .toBeLessThan(allRows);
+      // The request really carried the server-side filter.
+      expect({ route, requested: requests.some((url) => url.includes("branch=MNL")) }).toEqual({ route, requested: true });
+      if (route === "/inventory") {
+        const rowTexts = await page.locator("main table tbody tr").evaluateAll((rows) => rows.map((row) => row.textContent ?? ""));
+        expect(rowTexts.length).toBeGreaterThan(0);
+        expect(rowTexts.every((text) => text.includes("MNL"))).toBe(true);
+      }
+
+      await trigger.click();
+      await page.locator('[role="option"]').filter({ hasText: "ALL" }).first().click();
+      await expect.poll(async () => page.locator("main table tbody tr").count(), { timeout: 20_000 }).toBe(allRows);
+    }
+  });
+
+  test("a branch-scoped user only sees its branch in the selector and lists", async ({ page }) => {
+    await loginAs(page, { email: "ben.tan@northstar.ph", password: ADMIN.password });
     await page.goto("/inventory");
-    // Wait until balances from more than one branch are loaded, so the All
-    // count is stable before it is compared.
-    await expect(page.locator("main table tbody tr", { hasText: "MNL-MAIN" }).first()).toBeVisible();
-    await expect(page.locator("main table tbody tr", { hasText: "QC-MAIN" }).first()).toBeVisible();
-    const allRows = await page.locator("main table tbody tr").count();
-
-    const trigger = page.getByRole("button", { name: /Branch context/ });
-    await trigger.click();
-    await page.locator('[role="option"]').filter({ hasText: "MNL" }).first().click();
-
-    await expect
-      .poll(async () => page.locator("main table tbody tr").count(), { timeout: 15_000 })
-      .toBeLessThan(allRows);
-    const mnlRows = await page.locator("main table tbody tr").count();
-    expect(mnlRows).toBeGreaterThan(0);
+    await expect(page.locator("main table tbody tr").first()).toBeVisible();
     const rowTexts = await page.locator("main table tbody tr").evaluateAll((rows) => rows.map((row) => row.textContent ?? ""));
     expect(rowTexts.every((text) => text.includes("MNL"))).toBe(true);
-
-    await trigger.click();
-    await page.locator('[role="option"]').filter({ hasText: "ALL" }).first().click();
-    await expect.poll(async () => page.locator("main table tbody tr").count(), { timeout: 15_000 }).toBe(allRows);
+    // A single-branch user has no dropdown at all: the context is just MNL.
+    await expect(page.getByRole("button", { name: /Branch context/ })).toHaveAccessibleName(/MNL/);
+    expect(await page.locator('[role="option"]').count()).toBe(0);
   });
 
   test("regression: an admin still sees and can open the write actions", async ({ page }) => {

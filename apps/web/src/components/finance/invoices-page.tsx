@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { MODULE_BY_PATH } from "@/lib/modules";
 import { useSession } from "@/components/session-provider";
+import { useScope } from "@/components/scope-provider";
 import { ModulePage } from "@/components/module/module-page";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
@@ -25,6 +26,7 @@ export function InvoicesPage() {
 
 function ApiInvoices({ token }: { token: string }) {
   const { can } = useSession();
+  const { branch } = useScope();
   const [rows, setRows] = useState<ApiInvoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
@@ -37,7 +39,7 @@ function ApiInvoices({ token }: { token: string }) {
     setLoading(true);
     setError(undefined);
     financeApi
-      .invoices(token)
+      .invoices(token, branch)
       .then((data) => {
         if (!cancelled) setRows(data.items);
       })
@@ -50,7 +52,8 @@ function ApiInvoices({ token }: { token: string }) {
     return () => {
       cancelled = true;
     };
-  }, [token, version]);
+    // `branch` is a dependency: switching the selector re-fetches.
+  }, [token, version, branch]);
 
   const statuses = useMemo(() => Array.from(new Set(rows.map((row) => row.status))).sort(), [rows]);
   const visible = useMemo(() => {

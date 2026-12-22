@@ -1,4 +1,5 @@
 import { apiFetch } from "./api";
+import { withBranch } from "./branch-query";
 
 export interface ApiSoItem {
   id: string;
@@ -44,7 +45,8 @@ export interface DispatchResult {
 }
 
 export const salesApi = {
-  orders: (token: string) => apiFetch<ApiSoList>("/sales-orders?pageSize=100", { token }),
+  orders: (token: string, branch?: string) =>
+    apiFetch<ApiSoList>(withBranch("/sales-orders?pageSize=100", branch), { token }),
   createOrder: (
     token: string,
     input: {

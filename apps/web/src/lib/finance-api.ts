@@ -1,4 +1,5 @@
 import { apiFetch } from "./api";
+import { withBranch } from "./branch-query";
 
 export interface ApiInvoicePayment {
   id: string;
@@ -55,7 +56,8 @@ export interface ApiPayment {
 }
 
 export const financeApi = {
-  invoices: (token: string) => apiFetch<ApiInvoiceList>("/invoices?pageSize=100", { token }),
+  invoices: (token: string, branch?: string) =>
+    apiFetch<ApiInvoiceList>(withBranch("/invoices?pageSize=100", branch), { token }),
   payments: (token: string) => apiFetch<{ items: ApiPayment[]; total: number }>("/payments?pageSize=100", { token }),
   recordPayment: (token: string, invoiceId: string, input: PaymentInput) =>
     apiFetch<PaymentResult>(`/invoices/${invoiceId}/payments`, { method: "POST", body: input, token }),

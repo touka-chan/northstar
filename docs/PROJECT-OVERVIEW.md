@@ -178,6 +178,10 @@ Two layers:
    `BranchScopeService` decides: a user assigned every active branch is
    company-wide (`isCompanyWide`); otherwise queries are filtered to
    `branchIds` and single records go through `assertBranch`/`assertAnyBranch`.
+   List endpoints also accept an optional `branch` code that only narrows the
+   caller's scoped result (a foreign branch is a 403); the sidebar selector
+   sends it for the inventory, purchase order, sales order and invoice lists.
+   See [BRANCH-FILTER.md](BRANCH-FILTER.md).
 
 Creating a branch or editing branches requires company-wide scope
 (`org.service.ts`); creating/reactivating a branch also grants it to every

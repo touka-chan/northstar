@@ -49,7 +49,15 @@ transfer appears under MNL and QC, never CV).
 | `GET /employees` | Already branch-filtered with its own 404 convention. Unifying it with the helper is a later cleanup, not a functional gap. |
 | `GET /reports/*` | Aggregates (not list rows) that already resolve the `branch` filter themselves. |
 
-## Still TODO
+## Web side
 
-- Web side (session 3): API clients send the selected branch and re-fetch when
-  the selector changes; the sidebar note is updated.
+The sidebar selector (`scope-provider`) is read by the inventory-balances,
+purchase-order, sales-order and invoice data hooks. They send
+`branch=<CODE>` through the shared `withBranch` helper
+(`apps/web/src/lib/branch-query.ts`) and list `branch` in their effect
+dependencies, so switching re-fetches and never shows stale rows. The
+Inventory client-side warehouse filter was removed: the server filter drives
+the rows, KPIs and counts.
+
+Screens still ignoring the selector (the sidebar note says so): payments,
+transfers, stock counts, goods receipts, quotations and inventory movements.

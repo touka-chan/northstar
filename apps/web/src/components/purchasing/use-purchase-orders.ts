@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/session-provider";
+import { useScope } from "@/components/scope-provider";
 import { ApiError } from "@/lib/api";
 import { purchasingApi, type ApiPurchaseOrder } from "@/lib/purchasing-api";
 
 /** Loads purchase orders from the API when signed in. */
 export function usePurchaseOrders() {
   const { apiUser, token } = useSession();
+  const { branch } = useScope();
   const apiMode = Boolean(apiUser && token);
   const [orders, setOrders] = useState<ApiPurchaseOrder[]>([]);
   const [loading, setLoading] = useState(false);
@@ -20,7 +22,7 @@ export function usePurchaseOrders() {
     setLoading(true);
     setError(null);
     purchasingApi
-      .orders(token)
+      .orders(token, branch)
       .then((data) => {
         if (!cancelled) setOrders(data.items);
       })
@@ -33,7 +35,8 @@ export function usePurchaseOrders() {
     return () => {
       cancelled = true;
     };
-  }, [apiMode, token, version]);
+    // `branch` is a dependency: switching the selector re-fetches.
+  }, [apiMode, token, version, branch]);
 
   return { apiMode, token, orders, loading, error, reload: () => setVersion((current) => current + 1) };
 }
