@@ -230,7 +230,9 @@ test.describe("Demo UI is read-only (bearer mode)", () => {
   test("demo viewer: the approvals widget offers no actions", async ({ page }) => {
     await loginAs(page, { email: demoViewerEmail(), password: ADMIN.password });
     await page.goto("/");
-    await expect(page.getByText("Sample data", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/Sample data · the figures below are illustrative/)).toBeVisible();
+    // The whole widget is hidden for a role without approval.read, not just its buttons.
+    await expect(page.getByRole("heading", { name: /Pending Approvals/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /View all approvals/ })).toHaveCount(0);
   });
@@ -287,7 +289,10 @@ test.describe("Demo UI is read-only (bearer mode)", () => {
   test("the branch selector filters Inventory and All restores every row", async ({ page }) => {
     await loginAs(page, ADMIN);
     await page.goto("/inventory");
-    await expect(page.locator("main table tbody tr").first()).toBeVisible();
+    // Wait until balances from more than one branch are loaded, so the All
+    // count is stable before it is compared.
+    await expect(page.locator("main table tbody tr", { hasText: "MNL-MAIN" }).first()).toBeVisible();
+    await expect(page.locator("main table tbody tr", { hasText: "QC-MAIN" }).first()).toBeVisible();
     const allRows = await page.locator("main table tbody tr").count();
 
     const trigger = page.getByRole("button", { name: /Branch context/ });
