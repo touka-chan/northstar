@@ -1,4 +1,5 @@
 import { Type } from "class-transformer";
+import { BranchFilterDto } from "../../common/dto/branch-filter.dto";
 import {
   ArrayMinSize,
   IsArray,
@@ -57,7 +58,7 @@ export class CreatePurchaseOrderDto {
   lines!: CreatePoLineDto[];
 }
 
-export class PoQueryDto {
+export class PoQueryDto extends BranchFilterDto {
   @IsOptional()
   @IsString()
   status?: string;

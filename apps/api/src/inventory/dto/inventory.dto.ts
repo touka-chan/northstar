@@ -1,7 +1,8 @@
 import { Type } from "class-transformer";
 import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from "class-validator";
+import { BranchFilterDto } from "../../common/dto/branch-filter.dto";
 
-export class BalanceQueryDto {
+export class BalanceQueryDto extends BranchFilterDto {
   @IsOptional()
   @IsString()
   warehouse?: string;
@@ -29,7 +30,7 @@ export class BalanceQueryDto {
   pageSize: number = 50;
 }
 
-export class MovementQueryDto {
+export class MovementQueryDto extends BranchFilterDto {
   @IsOptional()
   @IsString()
   productId?: string;
