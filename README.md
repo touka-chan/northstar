@@ -19,7 +19,7 @@ Northstar ERP is built by [touka-chan](https://github.com/touka-chan).
 ## Live demo
 
 - Web app: https://northstar.lancebradly00.workers.dev
-- Demo login (read-only, sample data): `demo@northstar.ph` / `<DEMO_PASSWORD>`
+- Demo login (read-only, sample data): `demo@northstar.ph` / `1roD7FpteMsbxuCKR0`
 - The API runs on a free host that sleeps when idle, so the first request can take
   up to a minute. If sign-in shows an error, wait a moment and try again.
 - The demo account is read-only: it can browse inventory, purchasing, sales and
