@@ -167,9 +167,11 @@ export class PurchasingService {
       if (!warehouse) throw new NotFoundException("Warehouse not found");
       this.scope.assertBranch(actor, warehouse.branchId);
       where.warehouseId = warehouse.id;
-    } else if (!companyWide) {
-      where.warehouse = { branchId: { in: actor.branchIds } };
     }
+    // Optional branch narrowing on the warehouse's branch (never widens scope).
+    const branchId = await resolveBranchFilter(this.prisma, this.scope, actor, query.branch);
+    if (branchId) where.warehouse = { branchId };
+    else if (!query.warehouse && !companyWide) where.warehouse = { branchId: { in: actor.branchIds } };
     if (query.search) where.number = { contains: query.search, mode: "insensitive" };
 
     const [items, total] = await this.prisma.$transaction([

@@ -1,4 +1,5 @@
 import { Type } from "class-transformer";
+import { BranchFilterDto } from "../../common/dto/branch-filter.dto";
 import {
   ArrayMinSize,
   IsArray,
@@ -60,7 +61,7 @@ export class UpdateQuotationStatusDto {
   status!: (typeof QUOTATION_STATUSES)[number];
 }
 
-export class QuotationQueryDto {
+export class QuotationQueryDto extends BranchFilterDto {
   @IsOptional()
   @IsString()
   status?: string;

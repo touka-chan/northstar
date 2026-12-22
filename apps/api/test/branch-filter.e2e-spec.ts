@@ -150,6 +150,55 @@ describe("Branch filter on list endpoints (e2e)", () => {
     expect((await call("GET", "/payments?branch=NOPE", undefined, admin)).status).toBe(400);
   });
 
+  it("goods receipts: narrows by the warehouse branch", async () => {
+    const expected = await prisma.goodsReceipt.count({ where: { companyId, warehouse: { branchId: mnlId } } });
+    const filtered = await call("GET", "/goods-receipts?pageSize=100&branch=MNL", undefined, admin);
+    expect(filtered.status).toBe(200);
+    expect(filtered.json.total).toBe(expected);
+    for (const row of items(filtered.json)) expect(String((row.warehouse as { code: string }).code)).toMatch(/^MNL-/);
+    expect((await call("GET", "/goods-receipts?branch=QC", undefined, scoped)).status).toBe(403);
+    expect((await call("GET", "/goods-receipts?branch=NOPE", undefined, admin)).status).toBe(400);
+  });
+
+  it("transfers: matches either the source or the destination branch", async () => {
+    const mnlToQc = await prisma.transfer.findFirstOrThrow({
+      where: { fromWarehouse: { branchId: mnlId }, toWarehouse: { branchId: qcId } },
+      select: { number: true },
+    });
+    const numbers = async (code: string): Promise<string[]> => {
+      const response = await call("GET", `/transfers?pageSize=100&branch=${code}`, undefined, admin);
+      expect(response.status).toBe(200);
+      return items(response.json).map((row) => String(row.number));
+    };
+    expect(await numbers("MNL")).toContain(mnlToQc.number);
+    expect(await numbers("QC")).toContain(mnlToQc.number);
+    expect(await numbers("CV")).not.toContain(mnlToQc.number);
+
+    expect((await call("GET", "/transfers?branch=QC", undefined, scoped)).status).toBe(403);
+    expect((await call("GET", "/transfers?branch=NOPE", undefined, admin)).status).toBe(400);
+  });
+
+  it("stock counts: narrows by the warehouse branch", async () => {
+    const expected = await prisma.stockCount.count({ where: { companyId, warehouse: { branchId: mnlId } } });
+    const filtered = await call("GET", "/stock-counts?branch=MNL", undefined, admin);
+    expect(filtered.status).toBe(200);
+    expect((filtered.json as unknown as unknown[]).length).toBe(expected);
+    expect((await call("GET", "/stock-counts?branch=QC", undefined, scoped)).status).toBe(403);
+    expect((await call("GET", "/stock-counts?branch=NOPE", undefined, admin)).status).toBe(400);
+  });
+
+  it("quotations: narrows by the quotation's branch", async () => {
+    const expectedRows = await prisma.quotation.findMany({ where: { companyId, branchId: mnlId }, select: { number: true } });
+    expect(expectedRows.length).toBeGreaterThan(0);
+    const filtered = await call("GET", "/quotations?pageSize=100&branch=MNL", undefined, admin);
+    expect(filtered.status).toBe(200);
+    expect(filtered.json.total).toBe(expectedRows.length);
+    const allowed = new Set(expectedRows.map((row) => row.number));
+    for (const row of items(filtered.json)) expect(allowed.has(String(row.number))).toBe(true);
+    expect((await call("GET", "/quotations?branch=QC", undefined, scoped)).status).toBe(403);
+    expect((await call("GET", "/quotations?branch=NOPE", undefined, admin)).status).toBe(400);
+  });
+
   it("no filter is unchanged: it returns everything the caller may see", async () => {
     // Company-wide: every row of the company, exactly as before the filter existed.
     expect((await call("GET", "/inventory/balances?pageSize=100", undefined, admin)).json.total).toBe(

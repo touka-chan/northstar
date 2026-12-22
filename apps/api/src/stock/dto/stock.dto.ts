@@ -1,4 +1,5 @@
 import { Type } from "class-transformer";
+import { BranchFilterDto } from "../../common/dto/branch-filter.dto";
 import {
   ArrayMinSize,
   IsArray,
@@ -74,7 +75,7 @@ export class ReceiveTransferDto {
   idempotencyKey?: string;
 }
 
-export class TransferQueryDto {
+export class TransferQueryDto extends BranchFilterDto {
   @IsOptional()
   @IsString()
   status?: string;

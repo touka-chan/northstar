@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
+import { resolveBranchFilter } from "../common/branch-filter";
 import { assertActive } from "../common/active";
 import { withNumberRetry } from "../common/document-number";
 import { nextDocumentNumber } from "../common/document-sequence";
@@ -55,7 +56,13 @@ export class TransfersService {
   async list(query: TransferQueryDto, actor: AuthUser) {
     const companyWide = await this.scope.isCompanyWide(actor.companyId, actor.branchIds);
     const where: Prisma.TransferWhereInput = { companyId: actor.companyId };
-    if (!companyWide) {
+    // Optional branch narrowing: a transfer matches EITHER its source or its
+    // destination branch. resolveBranchFilter asserts assignment first, so the
+    // filter can never show a branch the caller is not assigned to.
+    const branchId = await resolveBranchFilter(this.prisma, this.scope, actor, query.branch);
+    if (branchId) {
+      where.OR = [{ fromWarehouse: { branchId } }, { toWarehouse: { branchId } }];
+    } else if (!companyWide) {
       where.OR = [
         { fromWarehouse: { branchId: { in: actor.branchIds } } },
         { toWarehouse: { branchId: { in: actor.branchIds } } },

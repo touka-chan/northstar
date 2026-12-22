@@ -20,7 +20,7 @@ Rules:
 - Unknown branch code: **400**. Malformed value (not letters/digits/hyphens):
   **400** from DTO validation. Never a 500.
 
-## Endpoints done in session 1
+## Endpoints with the filter
 
 | Endpoint | Column matched |
 |---|---|
@@ -28,25 +28,28 @@ Rules:
 | `GET /inventory/movements` | `Warehouse.branchId` of each movement |
 | `GET /purchase-orders` | `PurchaseOrder.branchId` |
 | `GET /sales-orders` | `SalesOrder.branchId` |
-| `GET /invoices` | `Invoice.branchId` (already had the parameter, now via the shared helper) |
+| `GET /invoices` | `Invoice.branchId` |
 | `GET /payments` | `Invoice.branchId` of the payment's invoice |
+| `GET /goods-receipts` | `Warehouse.branchId` of the receipt |
+| `GET /transfers` | **either side**: source OR destination warehouse branch |
+| `GET /stock-counts` | `Warehouse.branchId` of the count |
+| `GET /quotations` | `Quotation.branchId` |
 
 Proven by `apps/api/test/branch-filter.e2e-spec.ts`: per endpoint a company-wide
 user filtered by MNL gets exactly the MNL rows, a scoped user (MNL only)
-filtering QC gets 403 while MNL works, no filter is unchanged, and unknown or
-malformed values are 400.
+filtering QC gets 403, no filter is unchanged, and unknown or malformed values
+are 400. Transfers are additionally proven to match both sides (an MNL→QC
+transfer appears under MNL and QC, never CV).
 
-## TODO for session 2
+## Intentionally not changed
 
-Every other branch-owned list endpoint, found by reading the controllers:
+| Endpoint | Why |
+|---|---|
+| `GET /audit-logs` | Already has the `branch` filter. The helper answers **400** for an unknown code where this endpoint answers **404**; moving it would change behaviour for current callers, so it stays. |
+| `GET /employees` | Already branch-filtered with its own 404 convention. Unifying it with the helper is a later cleanup, not a functional gap. |
+| `GET /reports/*` | Aggregates (not list rows) that already resolve the `branch` filter themselves. |
 
-- `GET /goods-receipts` (branch of the purchase order / warehouse)
-- `GET /transfers` (**matches either side**: source or destination branch)
-- `GET /stock-counts` (branch of the warehouse)
-- `GET /quotations` (`Quotation.branchId`)
-- `GET /employees` (`Employee.branchId`)
-- `GET /audit-logs` (already accepts `branch`, keep it on the shared helper)
-- `GET /reports/*` (branch-aware report queries, if they accept a branch)
+## Still TODO
 
-Session 2 also covers the web side: API clients sending the selected branch and
-re-fetching when the selector changes.
+- Web side (session 3): API clients send the selected branch and re-fetch when
+  the selector changes; the sidebar note is updated.
