@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
+import { resolveBranchFilter } from "../common/branch-filter";
 import { withNumberRetry } from "../common/document-number";
 import { nextDocumentNumber } from "../common/document-sequence";
 import type { AuthUser } from "../common/auth-user";
@@ -77,14 +78,10 @@ export class FinanceService {
     const companyWide = await this.scope.isCompanyWide(actor.companyId, actor.branchIds);
     const where: Prisma.InvoiceWhereInput = { companyId: actor.companyId };
 
-    if (query.branch) {
-      const branch = await this.prisma.branch.findFirst({ where: { companyId: actor.companyId, code: query.branch } });
-      if (!branch) throw new NotFoundException("Branch not found");
-      this.scope.assertBranch(actor, branch.id);
-      where.branchId = branch.id;
-    } else if (!companyWide) {
-      where.branchId = { in: actor.branchIds };
-    }
+    // Optional branch narrowing on the invoice's branch (never widens scope).
+    const branchId = await resolveBranchFilter(this.prisma, this.scope, actor, query.branch);
+    if (branchId) where.branchId = branchId;
+    else if (!companyWide) where.branchId = { in: actor.branchIds };
 
     // Status is derived, so it is filtered after mapping (small dataset).
     const invoices = await this.prisma.invoice.findMany({ where, include: INVOICE_INCLUDE, orderBy: { number: "desc" } });
@@ -182,9 +179,11 @@ export class FinanceService {
 
   async listPayments(query: PaymentQueryDto, actor: AuthUser) {
     const companyWide = await this.scope.isCompanyWide(actor.companyId, actor.branchIds);
+    // Optional branch narrowing through the invoice's branch (never widens scope).
+    const branchId = await resolveBranchFilter(this.prisma, this.scope, actor, query.branch);
     const where: Prisma.PaymentWhereInput = {
       companyId: actor.companyId,
-      ...(companyWide ? {} : { invoice: { branchId: { in: actor.branchIds } } }),
+      ...(branchId ? { invoice: { branchId } } : companyWide ? {} : { invoice: { branchId: { in: actor.branchIds } } }),
     };
     if (query.status) where.status = query.status;
     if (query.invoice) where.invoice = { ...(where.invoice as object), number: query.invoice };

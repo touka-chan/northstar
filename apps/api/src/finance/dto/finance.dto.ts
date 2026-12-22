@@ -1,4 +1,5 @@
 import { Type } from "class-transformer";
+import { BranchFilterDto } from "../../common/dto/branch-filter.dto";
 import {
   IsDateString,
   IsIn,
@@ -67,7 +68,7 @@ export class InvoiceQueryDto {
   pageSize: number = 50;
 }
 
-export class PaymentQueryDto {
+export class PaymentQueryDto extends BranchFilterDto {
   @IsOptional()
   @IsString()
   status?: string;

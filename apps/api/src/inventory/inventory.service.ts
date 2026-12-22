@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { BranchScopeService } from "../common/common.module";
+import { resolveBranchFilter } from "../common/branch-filter";
 import { assertActive } from "../common/active";
 import type { AuthUser } from "../common/auth-user";
 import { AdjustmentDto, BalanceQueryDto, MovementQueryDto } from "./dto/inventory.dto";
@@ -29,9 +30,12 @@ export class InventoryService {
       if (!warehouse) throw new NotFoundException("Warehouse not found");
       this.scope.assertBranch(actor, warehouse.branchId);
       where.warehouseId = warehouse.id;
-    } else if (!companyWide) {
-      where.warehouse = { branchId: { in: actor.branchIds } };
     }
+    // Optional branch narrowing (the warehouse's branch). It can never widen
+    // the caller's scope: resolveBranchFilter asserts the assignment first.
+    const branchId = await resolveBranchFilter(this.prisma, this.scope, actor, query.branch);
+    if (branchId) where.warehouse = { branchId };
+    else if (!query.warehouse && !companyWide) where.warehouse = { branchId: { in: actor.branchIds } };
 
     if (query.search) {
       where.product = {
@@ -83,9 +87,11 @@ export class InventoryService {
       if (!warehouse) throw new NotFoundException("Warehouse not found");
       this.scope.assertBranch(actor, warehouse.branchId);
       where.warehouseId = warehouse.id;
-    } else if (!companyWide) {
-      where.warehouse = { branchId: { in: actor.branchIds } };
     }
+    // Optional branch narrowing (the warehouse's branch), never widening scope.
+    const branchId = await resolveBranchFilter(this.prisma, this.scope, actor, query.branch);
+    if (branchId) where.warehouse = { branchId };
+    else if (!query.warehouse && !companyWide) where.warehouse = { branchId: { in: actor.branchIds } };
     if (query.productId) where.productId = query.productId;
     if (query.type) where.movementType = query.type;
 

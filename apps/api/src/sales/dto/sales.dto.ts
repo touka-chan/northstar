@@ -1,4 +1,5 @@
 import { Type } from "class-transformer";
+import { BranchFilterDto } from "../../common/dto/branch-filter.dto";
 import {
   ArrayMinSize,
   IsArray,
@@ -76,7 +77,7 @@ export class DispatchDto {
   idempotencyKey?: string;
 }
 
-export class SoQueryDto {
+export class SoQueryDto extends BranchFilterDto {
   @IsOptional()
   @IsString()
   status?: string;
